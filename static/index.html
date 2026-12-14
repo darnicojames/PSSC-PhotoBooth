@@ -12,7 +12,7 @@
     <script src="/js/appearance.js"></script>
     <script src="/js/christmas-fx.js" defer></script>
 </head>
-<body class="dark-theme">
+<body class="dark-theme staff-locked">
 
 <div class="app-shell">
 
@@ -45,7 +45,27 @@
                 <span class="nav-label">Gallery</span>
                 <span class="nav-badge" id="galleryCount">0</span>
             </button>
+            <button class="nav-btn" data-tab="tab-tutorials" id="navTutorials" title="Staff Tutorials">
+                <span class="nav-icon-wrap nav-icon-tutorials">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                </span>
+                <span class="nav-label">Tutorials</span>
+            </button>
         </nav>
+
+        <div class="sidebar-staff-footer">
+            <div class="sidebar-staff-badge" title="PSSC Technical Staff Edition">
+                <span class="sidebar-staff-chip">STAFF</span>
+                <div class="sidebar-staff-copy">
+                    <span class="sidebar-staff-title">PSSC Technical Staff</span>
+                    <span class="sidebar-staff-subtitle" id="sidebarStaffSubtitle">Staff Edition &middot; Guided Mode</span>
+                </div>
+            </div>
+            <button type="button" class="sidebar-admin-btn" id="btnAdminModeToggle" title="Unlock Admin Controls">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <span class="sidebar-admin-label" id="adminToggleLabel">Admin Lock</span>
+            </button>
+        </div>
     </aside>
 
     <!-- ══════════════════ MAIN ══════════════════ -->
@@ -347,6 +367,122 @@
                 </div>
             </section>
 
+            <!-- ════ TAB 4: STAFF TUTORIALS ════ -->
+            <section id="tab-tutorials" class="tab-content">
+                <div class="tutorials-layout">
+                    <aside class="glass-card tutorials-nav-card">
+                        <div class="tutorials-nav-header">
+                            <h2>Staff Tutorials</h2>
+                            <p>Quick step-by-step guides for PSSC Technical Staff</p>
+                        </div>
+                        <div class="tutorials-topic-list" role="tablist" aria-label="Tutorial topics">
+                            <button type="button" class="tutorial-topic-btn active" data-tutorial="session" role="tab" aria-selected="true">
+                                <span class="tutorial-topic-num">1</span>
+                                <span>Running a Photo Session</span>
+                            </button>
+                            <button type="button" class="tutorial-topic-btn" data-tutorial="printing" role="tab" aria-selected="false">
+                                <span class="tutorial-topic-num">2</span>
+                                <span>Printing &amp; Handing Over</span>
+                            </button>
+                            <button type="button" class="tutorial-topic-btn" data-tutorial="gallery" role="tab" aria-selected="false">
+                                <span class="tutorial-topic-num">3</span>
+                                <span>Using the Session Gallery</span>
+                            </button>
+                            <button type="button" class="tutorial-topic-btn" data-tutorial="audio" role="tab" aria-selected="false">
+                                <span class="tutorial-topic-num">4</span>
+                                <span>Camera, Audio &amp; Music</span>
+                            </button>
+                            <button type="button" class="tutorial-topic-btn" data-tutorial="troubleshooting" role="tab" aria-selected="false">
+                                <span class="tutorial-topic-num">5</span>
+                                <span>Quick Troubleshooting</span>
+                            </button>
+                        </div>
+                    </aside>
+
+                    <div class="glass-card tutorial-detail-card">
+                        <div class="tutorial-panel active" data-tutorial-panel="session">
+                            <div class="tutorial-panel-head">
+                                <div>
+                                    <span class="tutorial-kicker">Step-by-Step Guide 1</span>
+                                    <h3>Running a Photo Session</h3>
+                                </div>
+                                <button type="button" class="btn studio-import-btn tutorial-jump-btn" data-tutorial-jump="tab-booth">Open Photobooth</button>
+                            </div>
+                            <ol class="guide-list tutorial-steps-list">
+                                <li><span class="guide-step-num">1</span><div><strong>Pick a Strip Template:</strong> On the right panel of the Photobooth tab, click any approved template card (for example <strong>Christmas - Red</strong> or <strong>Christmas - Green</strong>).</div></li>
+                                <li><span class="guide-step-num">2</span><div><strong>Enter Guest &amp; Booth Options:</strong> Type the guest name in the <strong>Guest</strong> box at the bottom bar, then check <strong>Filter</strong>, <strong>Layout</strong> (1 or 2 Strips), <strong>Corners</strong>, and countdown <strong>Delay</strong>.</div></li>
+                                <li><span class="guide-step-num">3</span><div><strong>Check the Guest Screen:</strong> Confirm the second monitor/browser window at <code>/guest</code> shows the live mirrored camera feed for the guests.</div></li>
+                                <li><span class="guide-step-num">4</span><div><strong>Start &amp; Guide 3 Shots:</strong> Click <strong>Pose &amp; Snap</strong>. The booth plays the voice guide, counts down, captures 3 shots, renders the final strip, and logs the queue automatically.</div></li>
+                            </ol>
+                        </div>
+
+                        <div class="tutorial-panel" data-tutorial-panel="printing">
+                            <div class="tutorial-panel-head">
+                                <div>
+                                    <span class="tutorial-kicker">Step-by-Step Guide 2</span>
+                                    <h3>Printing &amp; Handing Over</h3>
+                                </div>
+                                <button type="button" class="btn studio-import-btn tutorial-jump-btn" data-tutorial-jump="tab-booth">Open Photobooth</button>
+                            </div>
+                            <ol class="guide-list tutorial-steps-list">
+                                <li><span class="guide-step-num">1</span><div><strong>Update Payment Status:</strong> In the Session Complete window, click <strong>Paid</strong> once the guest completes payment, or leave <strong>Not Paid</strong> if collecting at pickup.</div></li>
+                                <li><span class="guide-step-num">2</span><div><strong>Choose Copy Count &amp; Print:</strong> Use <strong>&minus;</strong> / <strong>+</strong> to set the number of copies for the group, then click <strong>Print</strong>. Printing automatically marks the session as <strong>Given</strong>.</div></li>
+                                <li><span class="guide-step-num">3</span><div><strong>Share Digital Copy:</strong> Guests can scan the <strong>Save to Phone</strong> QR code right from the screen, or you can click <strong>Download PNG</strong> to save a copy locally.</div></li>
+                                <li><span class="guide-step-num">4</span><div><strong>Prepare for Next Guest:</strong> Click <strong>Finish &amp; Next Guest</strong> so the guest screen clears and the booth is ready for the next queue number.</div></li>
+                            </ol>
+                        </div>
+
+                        <div class="tutorial-panel" data-tutorial-panel="gallery">
+                            <div class="tutorial-panel-head">
+                                <div>
+                                    <span class="tutorial-kicker">Step-by-Step Guide 3</span>
+                                    <h3>Using the Session Gallery</h3>
+                                </div>
+                                <button type="button" class="btn studio-import-btn tutorial-jump-btn" data-tutorial-jump="tab-gallery">Open Gallery</button>
+                            </div>
+                            <ol class="guide-list tutorial-steps-list">
+                                <li><span class="guide-step-num">1</span><div><strong>Filter Unfinished Orders:</strong> Use <strong>All</strong>, <strong>Unpaid</strong>, or <strong>Not Given</strong> at the top of the Gallery to find guests waiting for their prints.</div></li>
+                                <li><span class="guide-step-num">2</span><div><strong>Reprint or View RAW Clips:</strong> Click any session strip image to reopen its Print/QR modal, or click the folder icon on a card to open its RAW photos and video.</div></li>
+                                <li><span class="guide-step-num">3</span><div><strong>Toggle Status Anytime:</strong> Click the <strong>Paid / Not Paid</strong> or <strong>Given / Not Given</strong> pills directly on a card to update both the local tracker and Google Sheets.</div></li>
+                                <li><span class="guide-step-num">4</span><div><strong>Sync &amp; Re-upload Drive:</strong> Use <strong>Sync Sheets</strong> to pull updates or <strong>Fix Drive</strong> if an upload timed out during slow campus Wi-Fi.</div></li>
+                            </ol>
+                        </div>
+
+                        <div class="tutorial-panel" data-tutorial-panel="audio">
+                            <div class="tutorial-panel-head">
+                                <div>
+                                    <span class="tutorial-kicker">Step-by-Step Guide 4</span>
+                                    <h3>Camera, Audio &amp; Music</h3>
+                                </div>
+                                <button type="button" class="btn studio-import-btn tutorial-jump-btn" data-tutorial-jump="settings:audio">Open Settings Drawer</button>
+                            </div>
+                            <ol class="guide-list tutorial-steps-list">
+                                <li><span class="guide-step-num">1</span><div><strong>Open the Pull-Out Drawer:</strong> Click the gear icon on the top-right or the handle tab on the right edge of the screen.</div></li>
+                                <li><span class="guide-step-num">2</span><div><strong>Switch Camera or Mirror:</strong> Under <strong>Camera &amp; Audio</strong>, pick the active webcam (such as <strong>Iriun Webcam</strong>), toggle <strong>Mirror</strong>, or click <strong>Test Feed</strong>.</div></li>
+                                <li><span class="guide-step-num">3</span><div><strong>Balance Sound Levels:</strong> Adjust <strong>Voice Guide</strong>, <strong>Background Music</strong>, and <strong>Sound Effects</strong> sliders independently — changes save automatically.</div></li>
+                                <li><span class="guide-step-num">4</span><div><strong>Pick Background Tracks:</strong> Switch to the <strong>Music</strong> tab inside the drawer to play, pause, shuffle, or queue approved event tracks.</div></li>
+                            </ol>
+                        </div>
+
+                        <div class="tutorial-panel" data-tutorial-panel="troubleshooting">
+                            <div class="tutorial-panel-head">
+                                <div>
+                                    <span class="tutorial-kicker">Step-by-Step Guide 5</span>
+                                    <h3>Quick Troubleshooting</h3>
+                                </div>
+                                <button type="button" class="btn studio-import-btn tutorial-jump-btn" data-tutorial-jump="settings:sync">Open Cloud &amp; Sync</button>
+                            </div>
+                            <ol class="guide-list tutorial-steps-list">
+                                <li><span class="guide-step-num">1</span><div><strong>Black Camera Screen:</strong> Make sure the webcam software (or USB cable) is active, then open Settings &rarr; <strong>Camera &amp; Audio</strong> and click <strong>Refresh</strong>.</div></li>
+                                <li><span class="guide-step-num">2</span><div><strong>No Voice Guide or Shutter Sound:</strong> Check the speaker output in Windows, open Settings &rarr; <strong>Camera &amp; Audio</strong>, and click <strong>Test</strong> / <strong>Snap</strong>.</div></li>
+                                <li><span class="guide-step-num">3</span><div><strong>Guest Screen Closed Accidentally:</strong> Open a browser tab to <code>http://localhost:5000/guest</code> on the second display and press Fullscreen.</div></li>
+                                <li><span class="guide-step-num">4</span><div><strong>Sync / Template Changes Needed:</strong> Webhook URLs, script bridges, queue resets, and template deletions are locked in Staff Mode. Ask the PSSC Lead Admin to unlock with the Admin PIN.</div></li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
         </div><!-- .content-area -->
     </div><!-- .main-area -->
 
@@ -624,28 +760,35 @@
                     <div class="drawer-section-head">
                         <div class="drawer-sync-head-left">
                             <span class="drawer-section-title">Google Sheets &amp; Drive</span>
-                            <span id="cloudAutoSaveHint" class="drawer-autosave-hint">Auto-saves</span>
+                            <span id="cloudAutoSaveHint" class="drawer-autosave-hint admin-only-control">Auto-saves</span>
                         </div>
-                        <button type="button" id="btnOpenSheetsGuide" class="btn btn-secondary btn-sm drawer-guide-btn">Setup Guide</button>
                     </div>
 
-                    <div class="settings-group">
+                    <div class="staff-sync-status-card" id="staffSyncStatusCard">
+                        <div>
+                            <div class="staff-sync-title">Cloud Sync Managed by Lead Admin</div>
+                            <p class="staff-sync-sub" id="staffSyncStateText">Sheets webhook and Drive folder are locked in Staff Mode.</p>
+                        </div>
+                        <button type="button" id="btnUnlockFromSync" class="btn btn-secondary btn-sm">Unlock Admin</button>
+                    </div>
+
+                    <div class="settings-group admin-only-block">
                         <div class="drawer-label-row">
                             <label class="settings-label" for="googleSheetsUrlInput" style="margin:0;">Sheets Webhook URL</label>
                             <a id="linkOpenGoogleSheet" href="https://docs.google.com/spreadsheets/d/1vnvwA4cXxwS7fQusdmmNi3FCN7xNB75fSa9JF3ZtaBs/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer" class="drawer-inline-link">Open Sheet</a>
                         </div>
-                        <input type="text" id="googleSheetsUrlInput" class="form-input" placeholder="https://script.google.com/macros/s/.../exec" value="https://docs.google.com/spreadsheets/d/1vnvwA4cXxwS7fQusdmmNi3FCN7xNB75fSa9JF3ZtaBs/edit?gid=0#gid=0">
-                        <div id="sheetsUrlNoticeBox" class="drawer-notice-box">
-                            <strong>Spreadsheet URL detected:</strong> Use <strong>Setup Guide</strong> above for your <code>script.google.com</code> webhook URL.
+                        <input type="text" id="googleSheetsUrlInput" class="form-input" placeholder="https://script.google.com/macros/s/.../exec" value="">
+                        <div id="sheetsUrlNoticeBox" class="drawer-notice-box" style="display:none;">
+                            <strong>Spreadsheet URL detected:</strong> Enter a deployed <code>script.google.com</code> webhook URL ending in <code>/exec</code>.
                         </div>
                     </div>
 
-                    <div class="settings-group">
+                    <div class="settings-group admin-only-block">
                         <div class="drawer-label-row">
                             <label class="settings-label" for="googleDriveUrlInput" style="margin:0;">Drive Folder URL</label>
                             <a id="linkOpenGoogleDrive" href="https://drive.google.com/drive/folders/1RVezpDehiH95Be-shltRgJhUAZsuNcrk" target="_blank" rel="noopener noreferrer" class="drawer-inline-link drawer-inline-link-blue">Open Drive</a>
                         </div>
-                        <input type="text" id="googleDriveUrlInput" class="form-input" placeholder="https://drive.google.com/drive/folders/..." value="https://drive.google.com/drive/folders/1RVezpDehiH95Be-shltRgJhUAZsuNcrk">
+                        <input type="text" id="googleDriveUrlInput" class="form-input" placeholder="https://drive.google.com/drive/folders/..." value="">
                     </div>
 
                     <div class="drawer-qr-chip">
@@ -667,7 +810,7 @@
                     <button id="btnTestQueueSync" class="btn btn-secondary btn-sm"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Test Connection</button>
                     <button id="btnRepairDriveSettings" class="btn btn-secondary btn-sm" title="Re-upload photos that had Drive permission error"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Fix Drive Uploads</button>
                     <button id="btnOpenRawFolderSettings" class="btn btn-secondary btn-sm" title="Open RAW Clips &amp; Pictures Folder in Windows File Explorer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> RAW Clips Folder</button>
-                    <button id="btnOpenResetQueueModal" class="btn btn-secondary btn-sm drawer-sync-danger-btn" title="Reset Queue Counter"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg> Reset Queue</button>
+                    <button id="btnOpenResetQueueModal" class="btn btn-secondary btn-sm drawer-sync-danger-btn admin-only-control" title="Reset Queue Counter"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg> Reset Queue</button>
                 </div>
             </div>
         </div>
@@ -865,90 +1008,32 @@
     </div>
 </div>
 
-<!-- ════ GOOGLE SHEETS & DRIVE SETUP GUIDE MODAL ════ -->
-<div id="sheetsGuideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheetsGuideTitle">
-    <div class="modal-card sheets-guide-card glass-card animate-pop">
+<!-- ════ ADMIN PIN MODAL ════ -->
+<div id="adminPinModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adminPinTitle">
+    <div class="modal-card admin-pin-card glass-card animate-pop">
         <div class="guide-modal-header">
             <div class="guide-title-group">
                 <span class="guide-title-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 3 16.3"/><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/></svg>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                 </span>
                 <div>
-                    <h2 id="sheetsGuideTitle">Connect Google Sheets &amp; Drive</h2>
-                    <span class="guide-subtitle">4 simple steps to auto-save your queue and photos</span>
+                    <h2 id="adminPinTitle">Unlock Admin Controls</h2>
+                    <span class="guide-subtitle">Enter the PSSC Lead Admin PIN to edit protected settings</span>
                 </div>
             </div>
-            <button type="button" class="modal-close" id="btnCloseSheetsGuideModal" aria-label="Close setup guide" title="Close">
+            <button type="button" class="modal-close" id="btnCloseAdminPinModal" aria-label="Close Admin PIN dialog" title="Close">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
         </div>
-
-        <div class="guide-stepper" role="tablist" aria-label="Setup steps">
-            <button type="button" class="guide-step-tab active" data-guide-step="1" role="tab" aria-selected="true">1. Open Sheet</button>
-            <button type="button" class="guide-step-tab" data-guide-step="2" role="tab" aria-selected="false">2. Copy Code</button>
-            <button type="button" class="guide-step-tab" data-guide-step="3" role="tab" aria-selected="false">3. Allow Access</button>
-            <button type="button" class="guide-step-tab" data-guide-step="4" role="tab" aria-selected="false">4. Paste Link</button>
-        </div>
-
-        <div class="modal-body guide-steps-body">
-            <!-- Step 1 -->
-            <div class="guide-step-panel active" data-step="1">
-                <p class="guide-lead">Open your event Google Sheet, then click <strong>Extensions &rarr; Apps Script</strong> in the top menu.</p>
-                <div class="guide-callout">
-                    <span>This creates a private bridge so the booth can log Queue numbers and upload photos to Google Drive automatically.</span>
-                </div>
-                <div class="guide-action-bar">
-                    <a href="https://docs.google.com/spreadsheets/d/1vnvwA4cXxwS7fQusdmmNi3FCN7xNB75fSa9JF3ZtaBs/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer" class="btn studio-import-btn guide-primary-link">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                        <span>Open Event Sheet</span>
-                    </a>
-                </div>
+        <form id="adminPinForm" class="admin-pin-body">
+            <label class="settings-label" for="adminPinInput">Admin PIN</label>
+            <input type="password" id="adminPinInput" class="form-input" placeholder="Enter PIN" autocomplete="off" required>
+            <div id="adminPinError" class="admin-pin-error hidden">Incorrect Admin PIN.</div>
+            <div class="admin-pin-actions">
+                <button type="button" id="btnCancelAdminPin" class="btn btn-secondary btn-sm">Cancel</button>
+                <button type="submit" id="btnSubmitAdminPin" class="btn studio-import-btn admin-pin-submit">Unlock</button>
             </div>
-
-            <!-- Step 2 -->
-            <div class="guide-step-panel" data-step="2">
-                <p class="guide-lead">In Apps Script, delete everything currently in the editor, paste the code below, and press <strong>Ctrl + S</strong> to save.</p>
-                <div class="guide-action-bar">
-                    <button type="button" id="btnCopyAppsScript" class="btn studio-import-btn guide-copy-btn">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                        <span>Copy Script Code</span>
-                    </button>
-                </div>
-                <details class="guide-code-details">
-                    <summary>Preview code (Code.gs)</summary>
-                    <pre id="appsScriptCodeBlock" class="guide-code-pre"></pre>
-                </details>
-            </div>
-
-            <!-- Step 3 -->
-            <div class="guide-step-panel" data-step="3">
-                <p class="guide-lead">Approve Google Drive access once so session photos can upload automatically:</p>
-                <ol class="guide-list">
-                    <li><span class="guide-step-num">1</span><span>In the top toolbar dropdown beside <strong>Run</strong>, select <code>authorizeAndTestDrive</code> and click <strong>Run</strong>.</span></li>
-                    <li><span class="guide-step-num">2</span><span>When asked for permission, click <strong>Review permissions</strong> and choose your Google account.</span></li>
-                    <li><span class="guide-step-num">3</span><span>Click <strong>Advanced &rarr; Go to project (unsafe) &rarr; Allow</strong>.</span></li>
-                </ol>
-            </div>
-
-            <!-- Step 4 -->
-            <div class="guide-step-panel" data-step="4">
-                <p class="guide-lead">Publish your script and paste the link into Cloud &amp; Sync:</p>
-                <ol class="guide-list">
-                    <li><span class="guide-step-num">1</span><span>Click <strong>Deploy</strong> (top right) &rarr; <strong>New deployment</strong> (or <strong>Manage deployments &rarr; Edit &rarr; New version</strong>).</span></li>
-                    <li><span class="guide-step-num">2</span><span>Set <strong>Execute as</strong> to <strong>Me</strong> and <strong>Who has access</strong> to <strong>Anyone</strong>, then click <strong>Deploy</strong>.</span></li>
-                    <li><span class="guide-step-num">3</span><span>Copy the <code>script.google.com</code> Web App URL and paste it in Cloud &amp; Sync — it saves automatically.</span></li>
-                </ol>
-            </div>
-        </div>
-
-        <div class="guide-modal-footer">
-            <button type="button" id="btnGuidePrev" class="btn btn-secondary btn-sm" disabled>Back</button>
-            <span id="guideStepCounter" class="guide-step-counter">Step 1 of 4</span>
-            <div class="guide-footer-right">
-                <button type="button" id="btnGuideNext" class="btn studio-import-btn guide-next-btn">Next Step</button>
-                <button type="button" id="btnCloseSheetsGuideModalBtn" class="btn studio-import-btn guide-done-btn hidden">Done</button>
-            </div>
-        </div>
+        </form>
     </div>
 </div>
 

@@ -13,13 +13,13 @@ import base64
 import shutil
 import subprocess
 import ssl
+import hmac
 import urllib.request
 from io import BytesIO
 from flask import Flask, request, jsonify, send_from_directory
 from PIL import Image, ImageDraw, ImageEnhance, ImageOps, ImageFilter
 import database
 import psd_parser
-import create_samples
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__, static_folder=os.path.join(BASE_DIR, 'static'), static_url_path='/static')
@@ -79,12 +79,25 @@ os.makedirs(SESSION_DIR, exist_ok=True)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 os.makedirs(RAW_CLIPS_DIR, exist_ok=True)
 
-# Initialize Database and default sample templates
+# Initialize Database
 database.init_db()
-try:
-    create_samples.create_sample_templates()
-except Exception as e:
-    print(f"Sample generation notice: {e}")
+
+ADMIN_PIN = os.environ.get('PSSC_ADMIN_PIN', '2026')
+
+def is_admin_request():
+    provided = request.headers.get('X-Admin-Pin', '').strip()
+    return bool(ADMIN_PIN) and hmac.compare_digest(provided, ADMIN_PIN)
+
+def admin_required_response():
+    return jsonify({'success': False, 'error': 'Admin PIN required'}), 403
+
+@app.route('/api/admin/verify', methods=['POST'])
+def verify_admin_pin():
+    data = request.json or {}
+    pin = str(data.get('pin', '')).strip()
+    if bool(ADMIN_PIN) and hmac.compare_digest(pin, ADMIN_PIN):
+        return jsonify({'success': True})
+    return jsonify({'success': False, 'error': 'Invalid Admin PIN'}), 403
 
 @app.route('/')
 def index():
@@ -139,6 +152,8 @@ def get_template(template_id):
 
 @app.route('/api/templates/import', methods=['POST'])
 def import_template():
+    if not is_admin_request():
+        return admin_required_response()
     if 'file' not in request.files:
         return jsonify({'success': False, 'error': 'No file uploaded'}), 400
     
@@ -184,6 +199,8 @@ def import_template():
 
 @app.route('/api/templates/<int:template_id>/slots', methods=['PUT'])
 def update_template_slots(template_id):
+    if not is_admin_request():
+        return admin_required_response()
     data = request.json
     slots = data.get('slots', [])
     t = database.get_template(template_id)
@@ -199,6 +216,8 @@ def update_template_slots(template_id):
 
 @app.route('/api/templates/<int:template_id>', methods=['DELETE'])
 def delete_template(template_id):
+    if not is_admin_request():
+        return admin_required_response()
     t = database.delete_template(template_id)
     if t:
         return jsonify({'success': True, 'message': 'Template deleted from database.'})
@@ -996,10 +1015,13 @@ def get_system_config():
     except (ValueError, TypeError):
         selected_template_id = None
 
+    admin = is_admin_request()
     return jsonify({
         'success': True,
-        'google_sheets_url': sheets_url,
-        'google_drive_url': drive_url,
+        'google_sheets_url': sheets_url if admin else '',
+        'google_drive_url': drive_url if admin else '',
+        'sheets_configured': bool(sheets_url and sheets_url.strip()),
+        'drive_configured': bool(drive_url and drive_url.strip()),
         'drive_qr_url': '/static/img/drive_qr.png',
         'next_queue_number': next_queue,
         'queue_display': f"Queue #{next_queue}",
@@ -1013,10 +1035,11 @@ def get_system_config():
 @app.route('/api/config', methods=['POST'])
 def save_system_config():
     data = request.json or {}
-    if 'google_sheets_url' in data:
-        database.set_config('google_sheets_url', data['google_sheets_url'].strip())
-    if 'google_drive_url' in data:
-        database.set_config('google_drive_url', data['google_drive_url'].strip())
+    if is_admin_request():
+        if 'google_sheets_url' in data:
+            database.set_config('google_sheets_url', data['google_sheets_url'].strip())
+        if 'google_drive_url' in data:
+            database.set_config('google_drive_url', data['google_drive_url'].strip())
     if 'selected_template_id' in data:
         try:
             database.set_config('selected_template_id', str(int(data['selected_template_id'])))
@@ -1054,6 +1077,8 @@ def get_queue_status():
 
 @app.route('/api/queue/reset', methods=['POST'])
 def reset_queue_endpoint():
+    if not is_admin_request():
+        return admin_required_response()
     data = request.json or {}
     start_number = data.get('start_number', 1)
     try:
@@ -1152,6 +1177,8 @@ def get_gallery():
 
 @app.route('/api/gallery/<int:session_id>', methods=['DELETE'])
 def delete_gallery_session(session_id):
+    if not is_admin_request():
+        return admin_required_response()
     s = database.delete_session(session_id)
     if s:
         # Remove file
@@ -1985,6 +2012,8 @@ def select_music_track(track_id):
 
 @app.route('/api/music/library/<int:track_id>', methods=['DELETE'])
 def delete_music_track_api(track_id):
+    if not is_admin_request():
+        return admin_required_response()
     track = database.delete_music_track(track_id)
     if track:
         file_path = os.path.join(MUSIC_LIBRARY_DIR, track['filename'])
@@ -1996,6 +2025,8 @@ def delete_music_track_api(track_id):
 
 @app.route('/api/music/playlist/<path:playlist_name>', methods=['DELETE'])
 def delete_playlist_api(playlist_name):
+    if not is_admin_request():
+        return admin_required_response()
     import urllib.parse
     decoded_name = urllib.parse.unquote(playlist_name)
     deleted_tracks = database.delete_playlist_and_tracks(decoded_name)
@@ -2019,9 +2050,10 @@ def serve_viewfinder_popout():
     return send_from_directory(app.static_folder, 'viewfinder.html')
 
 if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 5000))
     print("\n=======================================================")
-    print(" PSSC PhotoBooth 3.0 RUNNING AT: http://localhost:5000")
+    print(f" PSSC PhotoBooth · Technical Staff Edition RUNNING AT: http://localhost:{port}")
     print(" [LIVE LOG STREAM ACTIVE] Ready for live updates!")
     print("=======================================================\n", flush=True)
     sys.stdout.flush()
-    app.run(host='127.0.0.1', port=5000, debug=False)
+    app.run(host='127.0.0.1', port=port, debug=False)

@@ -9,12 +9,10 @@ dist/
 build/
 .eggs/
 
-# Node
+# Node / Virtual envs
 node_modules/
-npm-debug.log*
 package-lock.json
-
-# Virtual environments
+package.json
 venv/
 env/
 .venv/
@@ -23,51 +21,40 @@ env/
 instance/
 .webassets-cache
 
-# Generated session output files
+# Setup / helper files (source-only repo)
+*.bat
+requirements.txt
+bin/
+logs/
+
+# Runtime assets & session outputs (excluded from source repo)
 /sessions/
 /uploads/
 /previews/
 static/sessions/
+static/uploads/
+static/previews/
+static/img/
+static/audio/
+audio/
 
-# Allow static uploads & previews (templates and overlays)
-!static/uploads/
-!static/uploads/**
-!static/previews/
-!static/previews/**
-
-# Imported music files (exclude music from YouTube / Spotify / custom uploads)
-audio/yt_*.mp3
-audio/music_library/
-audio/music.mp3
-audio/temp_*.mp3
-audio/temp_yt_*.mp3
-static/audio/music.mp3
-scratch_audio/
-
-# Binaries / FFmpeg
-bin/
-
-# Database / data files (never commit session data or databases)
+# Databases
 *.db
 *.sqlite
 *.sqlite3
-music_library.db
-database/*.db
+database/
 
-# Logs & Scratch files
+# Scratch & Logs
 *.log
 *.txt
 scratch/
 scratch_*
 mobile-view.html
 
-# OS metadata
+# OS & IDE
 .DS_Store
 Thumbs.db
 desktop.ini
-logs/
-
-# IDE
 .vscode/
 .idea/
 *.swp
@@ -77,7 +64,5 @@ logs/
 .env
 .env.*
 config.local.py
-
-# Temp
 *.tmp
 *.bak

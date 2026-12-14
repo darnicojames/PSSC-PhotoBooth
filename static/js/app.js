@@ -152,6 +152,132 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // --- STAFF EDITION LOCK & ADMIN PIN CONTROLLER ---
+    let adminPinToken = '';
+
+    function getAdminHeaders(extra = {}) {
+        const headers = { ...extra };
+        if (adminPinToken) headers['X-Admin-Pin'] = adminPinToken;
+        return headers;
+    }
+
+    const adminPinModal = document.getElementById('adminPinModal');
+    const adminPinForm = document.getElementById('adminPinForm');
+    const adminPinInput = document.getElementById('adminPinInput');
+    const adminPinError = document.getElementById('adminPinError');
+    const btnAdminModeToggle = document.getElementById('btnAdminModeToggle');
+    const adminToggleLabel = document.getElementById('adminToggleLabel');
+    const sidebarStaffSubtitle = document.getElementById('sidebarStaffSubtitle');
+    const btnUnlockFromSync = document.getElementById('btnUnlockFromSync');
+    const btnCloseAdminPinModal = document.getElementById('btnCloseAdminPinModal');
+    const btnCancelAdminPin = document.getElementById('btnCancelAdminPin');
+
+    function applyStaffLockState() {
+        const isLocked = !adminPinToken;
+        document.body.classList.toggle('staff-locked', isLocked);
+        if (btnAdminModeToggle) {
+            btnAdminModeToggle.classList.toggle('is-unlocked', !isLocked);
+            btnAdminModeToggle.title = isLocked ? 'Unlock Admin Controls' : 'Return to Staff Lock';
+        }
+        if (adminToggleLabel) {
+            adminToggleLabel.textContent = isLocked ? 'Admin Lock' : 'Lock Staff Mode';
+        }
+        if (sidebarStaffSubtitle) {
+            sidebarStaffSubtitle.textContent = isLocked ? 'Staff Edition · Guided Mode' : 'Admin Unlocked';
+        }
+        if (isLocked) {
+            const importBtn = document.getElementById('viewTabImport');
+            if (importBtn && importBtn.classList.contains('active')) {
+                document.getElementById('viewTabSongs')?.click();
+            }
+        }
+        if (typeof loadSystemConfig === 'function') loadSystemConfig();
+    }
+
+    function openAdminPinModal() {
+        if (!adminPinModal) return;
+        if (adminPinInput) adminPinInput.value = '';
+        if (adminPinError) adminPinError.classList.add('hidden');
+        adminPinModal.classList.remove('hidden');
+        setTimeout(() => adminPinInput?.focus(), 60);
+    }
+
+    function closeAdminPinModal() {
+        if (adminPinModal) adminPinModal.classList.add('hidden');
+    }
+
+    if (btnAdminModeToggle) {
+        btnAdminModeToggle.addEventListener('click', () => {
+            if (adminPinToken) {
+                adminPinToken = '';
+                applyStaffLockState();
+            } else {
+                openAdminPinModal();
+            }
+        });
+    }
+    if (btnUnlockFromSync) btnUnlockFromSync.addEventListener('click', openAdminPinModal);
+    if (btnCloseAdminPinModal) btnCloseAdminPinModal.addEventListener('click', closeAdminPinModal);
+    if (btnCancelAdminPin) btnCancelAdminPin.addEventListener('click', closeAdminPinModal);
+    if (adminPinModal) {
+        adminPinModal.addEventListener('click', (e) => {
+            if (e.target === adminPinModal) closeAdminPinModal();
+        });
+    }
+    if (adminPinForm) {
+        adminPinForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const pin = (adminPinInput ? adminPinInput.value : '').trim();
+            if (!pin) return;
+            try {
+                const res = await fetch('/api/admin/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pin })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    adminPinToken = pin;
+                    closeAdminPinModal();
+                    applyStaffLockState();
+                } else if (adminPinError) {
+                    adminPinError.classList.remove('hidden');
+                    adminPinInput?.select();
+                }
+            } catch (_) {
+                if (adminPinError) adminPinError.classList.remove('hidden');
+            }
+        });
+    }
+
+    // --- STAFF TUTORIALS NAVIGATION & QUICK JUMPS ---
+    document.querySelectorAll('.tutorial-topic-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const topic = btn.dataset.tutorial;
+            document.querySelectorAll('.tutorial-topic-btn').forEach(b => {
+                const match = b.dataset.tutorial === topic;
+                b.classList.toggle('active', match);
+                b.setAttribute('aria-selected', String(match));
+            });
+            document.querySelectorAll('.tutorial-panel').forEach(panel => {
+                panel.classList.toggle('active', panel.dataset.tutorialPanel === topic);
+            });
+        });
+    });
+
+    document.querySelectorAll('[data-tutorial-jump]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const target = btn.dataset.tutorialJump || '';
+            if (target.startsWith('settings:')) {
+                const pane = target.split(':')[1] || 'audio';
+                if (typeof window.openSettingsDrawer === 'function') window.openSettingsDrawer(pane);
+                return;
+            }
+            const navBtn = document.querySelector(`.nav-btn[data-tab="${target}"]`);
+            if (navBtn) navBtn.click();
+        });
+    });
+
     // --- GLOBAL AUDIO VOLUMES (VOICE: 200% BOOSTED, MUSIC: 0%, SFX: 200% BOOSTED) ---
     let currentVoiceVolume = 2.0;
     let currentMusicVolume = 0.0;
@@ -1661,7 +1787,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 await fetch('/api/config', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: getAdminHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ selected_template_id: templateId })
                 });
             } catch (err) {
@@ -2057,11 +2183,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 3. Google Sheets Database Link check
         try {
-            const cfgRes = await fetch('/api/config');
+            const cfgRes = await fetch('/api/config', { headers: getAdminHeaders() });
             const cfgData = await cfgRes.json();
-            if (!cfgData.google_sheets_url || cfgData.google_sheets_url.trim() === '') {
-                alert("Crucial Setup Missing: Google Sheets Database Link is empty.\n\nPlease enter your Google Sheets Webhook URL in the Settings drawer before starting photobooth sessions.");
-                if (typeof window.openSettingsDrawer === 'function') window.openSettingsDrawer('sync');
+            if (!cfgData.sheets_configured && (!cfgData.google_sheets_url || cfgData.google_sheets_url.trim() === '')) {
+                alert("Cloud sync is not configured yet. Please contact the PSSC Lead Admin.");
                 return;
             }
         } catch(e) {
@@ -3043,6 +3168,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await fetch('/api/templates/import', {
                 method: 'POST',
+                headers: getAdminHeaders(),
                 body: formData
             });
 
@@ -3117,7 +3243,7 @@ document.addEventListener('DOMContentLoaded', () => {
             card.querySelector('.btn-use-temp').addEventListener('click', () => selectTemplate(t));
             card.querySelector('.btn-del-temp').addEventListener('click', async () => {
                 if (confirm("Are you sure you want to delete this template from the database?")) {
-                    await fetch(`/api/templates/${t.id}`, { method: 'DELETE' });
+                    await fetch(`/api/templates/${t.id}`, { method: 'DELETE', headers: getAdminHeaders() });
                     loadTemplates();
                 }
             });
@@ -3318,7 +3444,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 e.stopPropagation();
                 const id = e.target.getAttribute('data-id');
                 if (confirm("Delete this session from gallery?")) {
-                    await fetch(`/api/gallery/${id}`, { method: 'DELETE' });
+                    await fetch(`/api/gallery/${id}`, { method: 'DELETE', headers: getAdminHeaders() });
                     loadGallery();
                 }
             });
@@ -3833,7 +3959,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     logUserAction("Deleted Playlist & All Songs", plName);
                     showStatusNotice(`Deleting playlist "${plName}"...`);
                     try {
-                        const res = await fetch(`/api/music/playlist/${encodeURIComponent(plName)}`, { method: 'DELETE' });
+                        const res = await fetch(`/api/music/playlist/${encodeURIComponent(plName)}`, { method: 'DELETE', headers: getAdminHeaders() });
                         const data = await res.json();
                         if (data.success) {
                             showStatusNotice(`Playlist "${plName}" and ${data.deleted_count} songs deleted.`);
@@ -3929,7 +4055,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 closePlaylistModal();
                 showStatusNotice(`Deleting playlist "${plName}"...`);
                 try {
-                    const res = await fetch(`/api/music/playlist/${encodeURIComponent(plName)}`, { method: 'DELETE' });
+                    const res = await fetch(`/api/music/playlist/${encodeURIComponent(plName)}`, { method: 'DELETE', headers: getAdminHeaders() });
                     const data = await res.json();
                     if (data.success) {
                         showStatusNotice(`Playlist "${plName}" and ${data.deleted_count} tracks deleted.`);
@@ -3995,7 +4121,7 @@ document.addEventListener('DOMContentLoaded', () => {
             item.querySelector('.btn-del-modal-track').addEventListener('click', async (e) => {
                 e.stopPropagation();
                 if (confirm("Delete this track from playlist?")) {
-                    await fetch(`/api/music/library/${track.id}`, { method: 'DELETE' });
+                    await fetch(`/api/music/library/${track.id}`, { method: 'DELETE', headers: getAdminHeaders() });
                     loadMusicPlaylist();
                     closePlaylistModal();
                 }
@@ -4402,7 +4528,7 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.addEventListener('click', async (e) => {
                 const id = e.currentTarget.getAttribute('data-id');
                 if (confirm("Delete this track from playlist library?")) {
-                    await fetch(`/api/music/library/${id}`, { method: 'DELETE' });
+                    await fetch(`/api/music/library/${id}`, { method: 'DELETE', headers: getAdminHeaders() });
                     loadMusicPlaylist();
                 }
             });
@@ -4427,504 +4553,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- CLOUD & DATABASE CONFIGURATION HANDLERS ---
-    const APPS_SCRIPT_SOURCE = `// =====================================================================
-// PSSC PhotoBooth 3.0 - Google Sheets & Google Drive Live Sync Webhook
-// =====================================================================
-
-var DRIVE_FOLDER_ID = "1RVezpDehiH95Be-shltRgJhUAZsuNcrk";
-
-// Color Palette for Status Badges (Green for Paid/Given, Red for Unpaid/Not Given)
-var COLOR_GREEN_BG = "#d1e7dd";     // Soft Green
-var COLOR_GREEN_TXT = "#0f5132";    // Dark Green
-var COLOR_RED_BG = "#f8d7da";       // Soft Red
-var COLOR_RED_TXT = "#842029";      // Dark Red
-
-/**
- * ⚡ CRITICAL: 1-CLICK AUTHORIZATION & CONNECTION TEST FUNCTION
- * Follow these quick steps to fix "Tinanggihang bigyan ng access: DriveApp":
- * 1. In Apps Script top toolbar, choose 'authorizeAndTestDrive' in the function dropdown.
- * 2. Click the 'Run' (or 'Patakbuhin' ▶️) button.
- * 3. When prompted: Click 'Review permissions' -> Choose Account -> 'Advanced' -> 'Go to project (unsafe)' -> 'Allow' (Payagan).
- * 4. Check the Execution log below: It will print '✅ Google Drive Authorized Successfully!'
- * 5. After that, click: Deploy -> Manage deployments -> Edit (✏️) -> Version: 'New version' -> Deploy!
- */
-function authorizeAndTestDrive() {
-  SpreadsheetApp.getActiveSpreadsheet();
-  var folder = getBoothUploadFolder(DRIVE_FOLDER_ID);
-  var testFile = folder.createFile("PSSC_Auth_Test.txt", "PSSC PhotoBooth Drive connection test successful at " + new Date());
-  var url = testFile.getUrl();
-  testFile.setTrashed(true);
-  Logger.log("✅ Google Drive Authorized Successfully!");
-  Logger.log("📁 Upload folder ready: " + folder.getName() + " (ID: " + folder.getId() + ")");
-  Logger.log("🎉 ALL PERMISSIONS GRANTED! Now Deploy a New Version.");
-  return "SUCCESS: Google Drive is fully authorized and working!";
-}
-
-/**
- * Helper to get or safely create the photobooth upload folder in Google Drive.
- * Automatically tests write permission to prevent read-only folder errors.
- */
-function getBoothUploadFolder(preferredFolderId) {
-  var folder = null;
-  if (preferredFolderId && preferredFolderId !== "YOUR_DRIVE_FOLDER_ID" && preferredFolderId !== "-") {
-    try {
-      var candidate = DriveApp.getFolderById(preferredFolderId);
-      // Verify we have write/create permission in this folder
-      var probe = candidate.createFile("_probe_perm.tmp", "test");
-      probe.setTrashed(true);
-      folder = candidate;
-    } catch (e) {
-      Logger.log("Candidate folder is read-only or inaccessible, falling back to user's Drive folder: " + e);
-      folder = null;
-    }
-  }
-  if (!folder) {
-    var folders = DriveApp.getFoldersByName("PSSC PhotoBooth Uploads");
-    if (folders.hasNext()) {
-      folder = folders.next();
-    } else {
-      folder = DriveApp.createFolder("PSSC PhotoBooth Uploads");
-      try {
-        folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-      } catch (e) {}
-    }
-  }
-  return folder;
-}
-
-/**
- * Helper to get or safely create the dedicated session folder inside the main Drive folder.
- * Folder name includes: Guest Name, Queue #, and Date & Time.
- */
-function getOrCreateSessionFolder(parentFolder, sessionFolderName) {
-  if (!sessionFolderName) return parentFolder;
-  var folders = parentFolder.getFoldersByName(sessionFolderName);
-  if (folders.hasNext()) {
-    return folders.next();
-  }
-  var newFolder = parentFolder.createFolder(sessionFolderName);
-  try {
-    newFolder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } catch (e) {}
-  return newFolder;
-}
-
-/**
- * Helper to save a base64 encoded file into a Google Drive folder.
- */
-function saveFileToFolder(folder, base64Data, filename, mimeType) {
-  if (!base64Data || base64Data.length < 20) return null;
-  var cleanBase64 = base64Data.replace(/^data:[^;]+;base64,/, "");
-  var decodedBytes = Utilities.base64Decode(cleanBase64);
-  var blob = Utilities.newBlob(decodedBytes, mimeType || "application/octet-stream", filename);
-  var file = folder.createFile(blob);
-  try {
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } catch (e) {}
-  return file;
-}
-
-function doPost(e) {
-  try {
-    var rawData = e.postData.contents;
-    var data = JSON.parse(rawData);
-    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-    
-    ensureHeadersAndRules(sheet);
-
-    // 1. ACTION: Test Drive Permission (runs cleanly without modifying rows)
-    if (data.action === "test_drive_permission") {
-      var testDriveUrl = "-";
-      try {
-        var folder = getBoothUploadFolder(data.folder_id || DRIVE_FOLDER_ID);
-        var cleanB64 = (data.image_base64 || "").replace(/^data:image\/[a-zA-Z0-9]+;base64,/, "");
-        var decoded = Utilities.base64Decode(cleanB64);
-        var blob = Utilities.newBlob(decoded, "image/png", "PSSC_Auth_Test.png");
-        var testFile = folder.createFile(blob);
-        try { testFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (sErr) {}
-        testDriveUrl = testFile.getUrl();
-        testFile.setTrashed(true);
-        return createJsonResponse({
-          success: true,
-          message: "Google Drive is fully authorized and working!",
-          folder: folder.getName(),
-          drive_url: testDriveUrl
-        });
-      } catch (dErr) {
-        return createJsonResponse({
-          success: false,
-          drive_url: "Drive Error: " + dErr.toString(),
-          error: dErr.toString()
-        });
-      }
-    }
-
-    // 2. ACTION: Reset Queue
-    if (data.action === "reset_queue" || data.action === "RESET_QUEUE" || data.event === "RESET_QUEUE") {
-      sheet.appendRow([
-        Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm:ss"),
-        "RESET",
-        "--- Queue Reset to #" + (data.new_queue_number || data.start_number || 1) + " ---",
-        "-",
-        "-",
-        "-"
-      ]);
-      return createJsonResponse({ success: true, message: "Queue reset logged" });
-    }
-
-    // 3. ACTION: Update Status (Triggered when clicked in Photobooth Gallery)
-    if (data.action === "update_status") {
-      var targetQueue = data.queue_number;
-      var paid = data.paid;
-      var given = data.given;
-      var dataRange = sheet.getDataRange();
-      var values = dataRange.getValues();
-      
-      for (var i = 1; i < values.length; i++) {
-        var rowQ = values[i][1];
-        var rowQClean = String(rowQ).replace(/[^0-9]/g, '');
-        var targetClean = String(targetQueue).replace(/[^0-9]/g, '');
-        
-        if (rowQClean === targetClean && targetClean.length > 0) {
-          var rowIdx = i + 1;
-          if (paid !== undefined && paid !== null) {
-            var cellPaid = sheet.getRange(rowIdx, 4);
-            cellPaid.setValue(paid);
-            applyCellColor(cellPaid, paid);
-          }
-          if (given !== undefined && given !== null) {
-            var cellGiven = sheet.getRange(rowIdx, 5);
-            cellGiven.setValue(given);
-            applyCellColor(cellGiven, given);
-          }
-          return createJsonResponse({
-            success: true,
-            message: "Row updated for Queue #" + targetClean,
-            queue_number: targetClean,
-            paid: paid,
-            given: given
-          });
-        }
-      }
-      return createJsonResponse({ success: false, message: "Queue #" + targetQueue + " not found in sheet" });
-    }
-
-    // 4. ACTION: Upload Single Session File (e.g. RAW Video or RAW Photo) into Dedicated Session Folder
-    if (data.action === "upload_session_file" || data.action === "upload_file") {
-      var parentFolder = getBoothUploadFolder(data.folder_id || DRIVE_FOLDER_ID);
-      var targetFolder = parentFolder;
-      if (data.session_folder_name) {
-        targetFolder = getOrCreateSessionFolder(parentFolder, data.session_folder_name);
-      }
-      var filename = data.filename || ("Queue_" + (data.queue_number || "") + "_File.bin");
-      var file = saveFileToFolder(targetFolder, data.file_base64 || data.image_base64, filename, data.mime_type || "video/mp4");
-      var fileUrl = file ? file.getUrl() : "-";
-      return createJsonResponse({
-        success: true,
-        filename: filename,
-        file_url: fileUrl,
-        folder_url: targetFolder.getUrl()
-      });
-    }
-
-    // 5. ACTION: Re-upload / Backfill Photo to Google Drive & Update Row
-    if (data.action === "reupload_photo" || data.action === "upload_photo") {
-      var targetQueue = data.queue_number;
-      var parentFolder = getBoothUploadFolder(data.folder_id || DRIVE_FOLDER_ID);
-      var targetFolder = parentFolder;
-      if (data.session_folder_name) {
-        targetFolder = getOrCreateSessionFolder(parentFolder, data.session_folder_name);
-      }
-      var filename = data.filename || ("PSSC_Q" + targetQueue + "_Repaired.png");
-      var file = saveFileToFolder(targetFolder, data.image_base64, filename, "image/png");
-      var newDriveUrl = targetFolder.getUrl();
-      
-      var dataRange = sheet.getDataRange();
-      var values = dataRange.getValues();
-      var updatedRow = -1;
-      for (var i = 1; i < values.length; i++) {
-        var rowQClean = String(values[i][1]).replace(/[^0-9]/g, '');
-        var targetClean = String(targetQueue).replace(/[^0-9]/g, '');
-        if (rowQClean === targetClean && targetClean.length > 0) {
-          updatedRow = i + 1;
-          sheet.getRange(updatedRow, 6).setValue(newDriveUrl);
-          break;
-        }
-      }
-      return createJsonResponse({
-        success: true,
-        message: "Session photo re-uploaded to Drive successfully!",
-        queue_number: targetQueue,
-        drive_url: newDriveUrl,
-        row_updated: updatedRow
-      });
-    }
-
-    // 6. ACTION: Get All Statuses (Allows Photobooth to pull edits made in Google Sheets)
-    if (data.action === "get_all_statuses") {
-      return createJsonResponse(getAllStatuses(sheet));
-    }
-
-    // 7. DEFAULT: Log Session & Upload Dedicated Session Package to Google Drive
-    var dateStr = data.date || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm:ss");
-    var queueNum = data.queue_number || sheet.getLastRow();
-    var guestName = data.name || "Guest";
-    var paidStatus = data.paid || "Paid";
-    var givenStatus = data.given || "Not Given";
-    var parentFolder = getBoothUploadFolder(data.folder_id || DRIVE_FOLDER_ID);
-
-    // Dedicated Session Folder: includes Name, Queue Number, and Date & Time
-    var sessionFolderName = data.session_folder_name;
-    if (!sessionFolderName) {
-      sessionFolderName = "Queue #" + queueNum + " - " + guestName + " - " + dateStr.replace(/[\/:]/g, "-");
-    }
-
-    var sessionFolder = getOrCreateSessionFolder(parentFolder, sessionFolderName);
-    var sessionFolderUrl = sessionFolder.getUrl();
-    var primaryDriveUrl = sessionFolderUrl; // Links directly to the session folder with final ticket, raw photos, and video!
-
-    // 1. Upload Final Ticket Strip into Session Folder
-    var filename = data.filename || ("Queue_" + queueNum + "_" + guestName + "_Final_Strip.png");
-    if (data.image_base64 && data.image_base64.length > 50) {
-      try {
-        saveFileToFolder(sessionFolder, data.image_base64, filename, "image/png");
-      } catch (driveErr) {
-        Logger.log("Final strip upload error: " + driveErr.toString());
-      }
-    }
-
-    // 2. Upload RAW Photos into Session Folder
-    if (data.raw_photos && Array.isArray(data.raw_photos)) {
-      for (var p = 0; p < data.raw_photos.length; p++) {
-        try {
-          var rPhoto = data.raw_photos[p];
-          var rName = rPhoto.filename || ("Queue_" + queueNum + "_" + guestName + "_Photo_" + (p + 1) + "_RAW.png");
-          var rB64 = rPhoto.image_base64 || rPhoto.base64 || "";
-          saveFileToFolder(sessionFolder, rB64, rName, "image/png");
-        } catch (pErr) {
-          Logger.log("Raw photo " + p + " upload error: " + pErr.toString());
-        }
-      }
-    }
-
-    // 3. Upload RAW Video into Session Folder (if bundled in payload)
-    if (data.video_base64 && data.video_base64.length > 50) {
-      try {
-        var vName = data.video_filename || ("Queue_" + queueNum + "_" + guestName + "_Live_Recording.mp4");
-        var vMime = data.video_mime || "video/mp4";
-        saveFileToFolder(sessionFolder, data.video_base64, vName, vMime);
-      } catch (vErr) {
-        Logger.log("Video upload error: " + vErr.toString());
-      }
-    }
-
-    // Append Row to Google Sheets (Drive link is the session folder URL containing all assets!)
-    sheet.appendRow([
-      dateStr,
-      "#" + queueNum,
-      guestName,
-      paidStatus,
-      givenStatus,
-      primaryDriveUrl
-    ]);
-
-    var lastRow = sheet.getLastRow();
-    applyRowFormatting(sheet, lastRow, paidStatus, givenStatus);
-
-    return createJsonResponse({
-      success: true,
-      message: "Session logged to Google Sheets and saved to dedicated session folder in Google Drive!",
-      queue: queueNum,
-      session_folder_name: sessionFolderName,
-      folder_url: sessionFolderUrl,
-      drive_url: primaryDriveUrl
-    });
-
-  } catch (err) {
-    return createJsonResponse({ success: false, error: err.toString() });
-  }
-}
-
-function doGet(e) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-  ensureHeadersAndRules(sheet);
-
-  if (e && e.parameter && (e.parameter.action === "get_all_statuses" || e.parameter.action === "sync")) {
-    return createJsonResponse(getAllStatuses(sheet));
-  }
-
-  return createJsonResponse({
-    status: "online",
-    service: "PSSC PhotoBooth 3.0 Live Sync",
-    drive_folder: DRIVE_FOLDER_ID
-  });
-}
-
-function getAllStatuses(sheet) {
-  var dataRange = sheet.getDataRange();
-  var values = dataRange.getValues();
-  var rows = [];
-  for (var i = 1; i < values.length; i++) {
-    var rawQ = values[i][1];
-    var qNum = parseInt(String(rawQ).replace(/[^0-9]/g, ''), 10);
-    if (!isNaN(qNum) && qNum > 0) {
-      rows.push({
-        queue_number: qNum,
-        guest_name: values[i][2] || "",
-        paid: values[i][3] || "Paid",
-        given: values[i][4] || "Not Given",
-        drive_url: values[i][5] || ""
-      });
-    }
-  }
-  return { success: true, count: rows.length, rows: rows };
-}
-
-function createJsonResponse(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
-function ensureHeadersAndRules(sheet) {
-  var headers = ["Timestamp", "Queue #", "Guest Name", "Payment Status", "Ticket Status", "Google Drive Photo Link"];
-  var currentHeaders = sheet.getLastRow() >= 1 ? sheet.getRange(1, 1, 1, 6).getValues()[0] : [];
-  var mismatch = false;
-  for (var i = 0; i < headers.length; i++) {
-    if (!currentHeaders[i] || String(currentHeaders[i]).trim() !== headers[i]) {
-      mismatch = true;
-      break;
-    }
-  }
-  if (mismatch || sheet.getLastRow() === 0) {
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    var headerRange = sheet.getRange(1, 1, 1, headers.length);
-    headerRange.setBackground("#0f172a");
-    headerRange.setFontColor("#f8fafc");
-    headerRange.setFontWeight("bold");
-    headerRange.setHorizontalAlignment("center");
-    sheet.setFrozenRows(1);
-    sheet.setColumnWidth(1, 160);
-    sheet.setColumnWidth(2, 90);
-    sheet.setColumnWidth(3, 160);
-    sheet.setColumnWidth(4, 140);
-    sheet.setColumnWidth(5, 140);
-    sheet.setColumnWidth(6, 320);
-  }
-  setupConditionalFormatting(sheet);
-}
-
-/**
- * 🛠️ 1-CLICK SHEET FORMATTER & REPAIR TOOL
- * Run this function in Apps Script to instantly align headers, clear stray columns, and delete corrupted test rows.
- */
-function formatAndCleanMySheet() {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-  var headers = ["Timestamp", "Queue #", "Guest Name", "Payment Status", "Ticket Status", "Google Drive Photo Link"];
-  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-  var headerRange = sheet.getRange(1, 1, 1, headers.length);
-  headerRange.setBackground("#0f172a");
-  headerRange.setFontColor("#f8fafc");
-  headerRange.setFontWeight("bold");
-  headerRange.setHorizontalAlignment("center");
-  sheet.setFrozenRows(1);
-  sheet.setColumnWidth(1, 160);
-  sheet.setColumnWidth(2, 90);
-  sheet.setColumnWidth(3, 160);
-  sheet.setColumnWidth(4, 140);
-  sheet.setColumnWidth(5, 140);
-  sheet.setColumnWidth(6, 320);
-
-  // Clear stray columns beyond column 6
-  var maxCols = sheet.getMaxColumns();
-  if (maxCols > 6) {
-    sheet.getRange(1, 7, Math.max(sheet.getLastRow(), 10), maxCols - 6).clear();
-  }
-
-  // Delete corrupted test row 2 if it has timestamp pasted across
-  if (sheet.getLastRow() >= 2) {
-    var valB2 = String(sheet.getRange(2, 2).getValue());
-    var valC2 = String(sheet.getRange(2, 3).getValue());
-    if (valB2.indexOf('/') !== -1 || valC2.indexOf('/') !== -1) {
-      sheet.deleteRow(2);
-    }
-  }
-
-  setupConditionalFormatting(sheet);
-  Logger.log("✅ Google Sheet has been successfully cleaned and aligned!");
-  return "SUCCESS: Google Sheet is now pristine and aligned!";
-}
-
-function setupConditionalFormatting(sheet) {
-  var rules = sheet.getConditionalFormatRules();
-  if (rules.length >= 4) return;
-
-  var rangePaid = sheet.getRange("D2:D500");
-  var rangeGiven = sheet.getRange("E2:E500");
-
-  var rulePaid = SpreadsheetApp.newConditionalFormatRule()
-    .whenTextEqualTo("Paid")
-    .setBackground(COLOR_GREEN_BG)
-    .setFontColor(COLOR_GREEN_TXT)
-    .setRanges([rangePaid])
-    .build();
-
-  var ruleUnpaid = SpreadsheetApp.newConditionalFormatRule()
-    .whenTextEqualTo("Not Paid")
-    .setBackground(COLOR_RED_BG)
-    .setFontColor(COLOR_RED_TXT)
-    .setRanges([rangePaid])
-    .build();
-
-  var ruleGiven = SpreadsheetApp.newConditionalFormatRule()
-    .whenTextEqualTo("Given")
-    .setBackground(COLOR_GREEN_BG)
-    .setFontColor(COLOR_GREEN_TXT)
-    .setRanges([rangeGiven])
-    .build();
-
-  var ruleNotGiven = SpreadsheetApp.newConditionalFormatRule()
-    .whenTextEqualTo("Not Given")
-    .setBackground(COLOR_RED_BG)
-    .setFontColor(COLOR_RED_TXT)
-    .setRanges([rangeGiven])
-    .build();
-
-  rules.push(rulePaid, ruleUnpaid, ruleGiven, ruleNotGiven);
-  sheet.setConditionalFormatRules(rules);
-}
-
-function applyCellColor(cell, val) {
-  cell.setFontWeight("bold");
-  cell.setHorizontalAlignment("center");
-  if (val === "Paid" || val === "Given") {
-    cell.setBackground(COLOR_GREEN_BG);
-    cell.setFontColor(COLOR_GREEN_TXT);
-  } else if (val === "Not Paid" || val === "Not Given") {
-    cell.setBackground(COLOR_RED_BG);
-    cell.setFontColor(COLOR_RED_TXT);
-  }
-}
-
-function applyRowFormatting(sheet, row, paid, given) {
-  var paidRule = SpreadsheetApp.newDataValidation()
-    .requireValueInList(["Paid", "Not Paid"], true)
-    .setAllowInvalid(false)
-    .build();
-  var cellPaid = sheet.getRange(row, 4);
-  cellPaid.setDataValidation(paidRule);
-  applyCellColor(cellPaid, paid);
-
-  var givenRule = SpreadsheetApp.newDataValidation()
-    .requireValueInList(["Given", "Not Given"], true)
-    .setAllowInvalid(false)
-    .build();
-  var cellGiven = sheet.getRange(row, 5);
-  cellGiven.setDataValidation(givenRule);
-  applyCellColor(cellGiven, given);
-  
-  sheet.getRange(row, 2).setHorizontalAlignment("center");
-}`;
-
     const googleSheetsUrlInput = document.getElementById('googleSheetsUrlInput');
     const googleDriveUrlInput = document.getElementById('googleDriveUrlInput');
     const cloudAutoSaveHint = document.getElementById('cloudAutoSaveHint');
@@ -4933,78 +4561,7 @@ function applyRowFormatting(sheet, row, paid, given) {
 
     const linkOpenGoogleSheet = document.getElementById('linkOpenGoogleSheet');
     const linkOpenGoogleDrive = document.getElementById('linkOpenGoogleDrive');
-
-    const sheetsGuideModal = document.getElementById('sheetsGuideModal');
-    const btnOpenSheetsGuide = document.getElementById('btnOpenSheetsGuide');
-    const btnCloseSheetsGuideModal = document.getElementById('btnCloseSheetsGuideModal');
-    const btnCloseSheetsGuideModalBtn = document.getElementById('btnCloseSheetsGuideModalBtn');
-    const btnCopyAppsScript = document.getElementById('btnCopyAppsScript');
-    const appsScriptCodeBlock = document.getElementById('appsScriptCodeBlock');
     const sheetsUrlNoticeBox = document.getElementById('sheetsUrlNoticeBox');
-    const btnGuidePrev = document.getElementById('btnGuidePrev');
-    const btnGuideNext = document.getElementById('btnGuideNext');
-    const guideStepCounter = document.getElementById('guideStepCounter');
-    const guideStepTabs = Array.from(document.querySelectorAll('.guide-step-tab'));
-    const guideStepPanels = Array.from(document.querySelectorAll('.guide-step-panel'));
-
-    let currentGuideStep = 1;
-    const TOTAL_GUIDE_STEPS = 4;
-
-    if (appsScriptCodeBlock) {
-        appsScriptCodeBlock.textContent = APPS_SCRIPT_SOURCE;
-    }
-
-    function setGuideStep(stepNum) {
-        currentGuideStep = Math.max(1, Math.min(TOTAL_GUIDE_STEPS, stepNum));
-        guideStepTabs.forEach(tab => {
-            const match = Number(tab.dataset.guideStep) === currentGuideStep;
-            tab.classList.toggle('active', match);
-            tab.setAttribute('aria-selected', String(match));
-        });
-        guideStepPanels.forEach(panel => {
-            panel.classList.toggle('active', Number(panel.dataset.step) === currentGuideStep);
-        });
-        if (guideStepCounter) guideStepCounter.textContent = `Step ${currentGuideStep} of ${TOTAL_GUIDE_STEPS}`;
-        if (btnGuidePrev) btnGuidePrev.disabled = (currentGuideStep === 1);
-        if (btnGuideNext) btnGuideNext.classList.toggle('hidden', currentGuideStep === TOTAL_GUIDE_STEPS);
-        if (btnCloseSheetsGuideModalBtn) btnCloseSheetsGuideModalBtn.classList.toggle('hidden', currentGuideStep !== TOTAL_GUIDE_STEPS);
-    }
-
-    function openSheetsGuideModal() {
-        setGuideStep(1);
-        if (sheetsGuideModal) sheetsGuideModal.classList.remove('hidden');
-    }
-    function closeSheetsGuideModal() {
-        if (sheetsGuideModal) sheetsGuideModal.classList.add('hidden');
-    }
-
-    if (btnOpenSheetsGuide) btnOpenSheetsGuide.addEventListener('click', openSheetsGuideModal);
-    if (btnCloseSheetsGuideModal) btnCloseSheetsGuideModal.addEventListener('click', closeSheetsGuideModal);
-    if (btnCloseSheetsGuideModalBtn) btnCloseSheetsGuideModalBtn.addEventListener('click', closeSheetsGuideModal);
-    if (sheetsGuideModal) {
-        sheetsGuideModal.addEventListener('click', (e) => {
-            if (e.target === sheetsGuideModal) closeSheetsGuideModal();
-        });
-    }
-    if (btnGuidePrev) btnGuidePrev.addEventListener('click', () => setGuideStep(currentGuideStep - 1));
-    if (btnGuideNext) btnGuideNext.addEventListener('click', () => setGuideStep(currentGuideStep + 1));
-    guideStepTabs.forEach(tab => {
-        tab.addEventListener('click', () => setGuideStep(Number(tab.dataset.guideStep)));
-    });
-
-    if (btnCopyAppsScript) {
-        btnCopyAppsScript.addEventListener('click', async () => {
-            try {
-                await navigator.clipboard.writeText(APPS_SCRIPT_SOURCE);
-                btnCopyAppsScript.textContent = "Copied to clipboard";
-                setTimeout(() => {
-                    btnCopyAppsScript.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy Script Code</span>`;
-                }, 2200);
-            } catch (err) {
-                alert("Please select and copy the code manually.");
-            }
-        });
-    }
 
     function checkSheetsUrlFormat() {
         if (!googleSheetsUrlInput || !sheetsUrlNoticeBox) return;
@@ -5143,7 +4700,7 @@ function applyRowFormatting(sheet, row, paid, given) {
             try {
                 await fetch('/api/config', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: getAdminHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({
                         volume_voice: currentVoiceVolume,
                         volume_music: currentMusicVolume,
@@ -5231,7 +4788,7 @@ function applyRowFormatting(sheet, row, paid, given) {
 
     async function loadSystemConfig() {
         try {
-            const res = await fetch('/api/config');
+            const res = await fetch('/api/config', { headers: getAdminHeaders() });
             const data = await res.json();
             if (data.success) {
                 if (googleSheetsUrlInput) googleSheetsUrlInput.value = data.google_sheets_url || '';
@@ -5239,6 +4796,12 @@ function applyRowFormatting(sheet, row, paid, given) {
                 if (topbarQueueText) topbarQueueText.textContent = data.queue_display || 'Queue #1';
                 if (linkOpenGoogleSheet && data.google_sheets_url) linkOpenGoogleSheet.href = data.google_sheets_url;
                 if (linkOpenGoogleDrive && data.google_drive_url) linkOpenGoogleDrive.href = data.google_drive_url;
+                const syncStateText = document.getElementById('staffSyncStateText');
+                if (syncStateText) {
+                    syncStateText.textContent = data.sheets_configured
+                        ? 'Google Sheets & Drive sync is active. Webhook and folder settings are locked to Staff Mode.'
+                        : 'Cloud sync URL is not set yet. Ask the PSSC Lead Admin to unlock and configure it.';
+                }
                 checkSheetsUrlFormat();
 
                 // Apply volumes (Voice: 200% boosted, Music: 0%, SFX: 200% boosted)
@@ -5292,7 +4855,7 @@ function applyRowFormatting(sheet, row, paid, given) {
         try {
             const res = await fetch('/api/config', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getAdminHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({
                     google_sheets_url: sheetsUrl,
                     google_drive_url: driveUrl,
@@ -5343,7 +4906,7 @@ function applyRowFormatting(sheet, row, paid, given) {
         btnTestQueueSync.addEventListener('click', async () => {
             const sheetsUrl = googleSheetsUrlInput ? googleSheetsUrlInput.value.trim() : '';
             const driveUrl = googleDriveUrlInput ? googleDriveUrlInput.value.trim() : '';
-            if (!sheetsUrl) {
+            if (!sheetsUrl && adminPinToken) {
                 alert("Please enter a Google Sheets Webhook URL first.");
                 return;
             }
@@ -5355,20 +4918,16 @@ function applyRowFormatting(sheet, row, paid, given) {
                 showStatusNotice("Testing Google Sheets & Drive live sync...");
                 const res = await fetch('/api/cloud/test-sync', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: getAdminHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ sheets_url: sheetsUrl, drive_url: driveUrl })
                 });
                 const data = await res.json();
                 hideStatusNotice();
 
                 if (data.success) {
-                    alert("✅ Success!\n\n" + data.message + "\n\nCheck your Google Sheet! Photos from completed sessions will automatically upload to your Google Drive folder.");
-                } else if (data.is_sheet_viewer) {
-                    if (confirm("⚠️ Spreadsheet Viewer Link Detected:\n\nGoogle forbids external apps from uploading directly without an Apps Script Web App.\n\nWould you like to open the 2-minute Setup Guide now?")) {
-                        openSheetsGuideModal();
-                    }
+                    alert("Sync connection succeeded: " + data.message);
                 } else {
-                    alert("❌ Connection Test Failed:\n\n" + (data.error || "Unable to reach Google Apps Script webhook"));
+                    alert("Connection Test Notice: " + (data.error || "Unable to reach Google Sheets webhook."));
                 }
             } catch (err) {
                 hideStatusNotice();
@@ -5477,7 +5036,10 @@ function applyRowFormatting(sheet, row, paid, given) {
     }
 
     if (topbarQueueChip) {
-        topbarQueueChip.addEventListener('click', openResetQueueModal);
+        topbarQueueChip.addEventListener('click', () => {
+            if (!adminPinToken) return;
+            openResetQueueModal();
+        });
     }
 
     if (btnCloseResetQueueModal) {
@@ -5515,7 +5077,7 @@ function applyRowFormatting(sheet, row, paid, given) {
             try {
                 const res = await fetch('/api/queue/reset', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: getAdminHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ start_number: startNum })
                 });
                 const data = await res.json();
