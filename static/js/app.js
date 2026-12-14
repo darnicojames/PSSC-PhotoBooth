@@ -250,34 +250,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- STAFF TUTORIALS NAVIGATION & QUICK JUMPS ---
-    document.querySelectorAll('.tutorial-topic-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const topic = btn.dataset.tutorial;
-            document.querySelectorAll('.tutorial-topic-btn').forEach(b => {
-                const match = b.dataset.tutorial === topic;
-                b.classList.toggle('active', match);
-                b.setAttribute('aria-selected', String(match));
-            });
-            document.querySelectorAll('.tutorial-panel').forEach(panel => {
-                panel.classList.toggle('active', panel.dataset.tutorialPanel === topic);
-            });
-        });
-    });
-
-    document.querySelectorAll('[data-tutorial-jump]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const target = btn.dataset.tutorialJump || '';
-            if (target.startsWith('settings:')) {
-                const pane = target.split(':')[1] || 'audio';
-                if (typeof window.openSettingsDrawer === 'function') window.openSettingsDrawer(pane);
-                return;
-            }
-            const navBtn = document.querySelector(`.nav-btn[data-tab="${target}"]`);
-            if (navBtn) navBtn.click();
-        });
-    });
-
     // --- GLOBAL AUDIO VOLUMES (VOICE: 200% BOOSTED, MUSIC: 0%, SFX: 200% BOOSTED) ---
     let currentVoiceVolume = 2.0;
     let currentMusicVolume = 0.0;

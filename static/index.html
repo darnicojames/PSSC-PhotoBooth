@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/css/christmas-theme.css">
     <script src="/js/appearance.js"></script>
     <script src="/js/christmas-fx.js" defer></script>
+    <script src="/js/staff-tour.js" defer></script>
 </head>
 <body class="dark-theme staff-locked">
 
@@ -45,12 +46,6 @@
                 <span class="nav-label">Gallery</span>
                 <span class="nav-badge" id="galleryCount">0</span>
             </button>
-            <button class="nav-btn" data-tab="tab-tutorials" id="navTutorials" title="Staff Tutorials">
-                <span class="nav-icon-wrap nav-icon-tutorials">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-                </span>
-                <span class="nav-label">Tutorials</span>
-            </button>
         </nav>
 
         <div class="sidebar-staff-footer">
@@ -61,6 +56,10 @@
                     <span class="sidebar-staff-subtitle" id="sidebarStaffSubtitle">Staff Edition</span>
                 </div>
             </div>
+            <button type="button" class="sidebar-tour-btn" id="btnSidebarStaffTour" title="Start Interactive Guided Tour">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
+                <span class="sidebar-admin-label">Guided Tour</span>
+            </button>
             <button type="button" class="sidebar-admin-btn" id="btnAdminModeToggle" title="Unlock Admin Controls">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                 <span class="sidebar-admin-label" id="adminToggleLabel">Admin Lock</span>
@@ -103,6 +102,9 @@
                 </button>
                 <button class="icon-btn appearance-toggle" id="btnOpenSettingsDrawer" type="button" aria-label="Open settings" title="Settings" aria-expanded="false" aria-controls="settingsDrawer">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </button>
+                <button class="icon-btn appearance-toggle" id="btnStartStaffTour" type="button" aria-label="Interactive guided tour" title="Interactive Guided Tour">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                 </button>
                 <button type="button" class="topbar-chip" id="topbarQueueChip" title="Queue counter">
                     <span id="topbarQueueText">Queue #1</span>
@@ -364,122 +366,6 @@
                         </div>
                     </div>
                     <div class="gallery-grid" id="galleryGrid"></div>
-                </div>
-            </section>
-
-            <!-- ════ TAB 4: STAFF TUTORIALS ════ -->
-            <section id="tab-tutorials" class="tab-content">
-                <div class="tutorials-layout">
-                    <aside class="glass-card tutorials-nav-card">
-                        <div class="tutorials-nav-header">
-                            <h2>Staff Tutorials</h2>
-                            <p>Quick step-by-step guides for PSSC Technical Staff</p>
-                        </div>
-                        <div class="tutorials-topic-list" role="tablist" aria-label="Tutorial topics">
-                            <button type="button" class="tutorial-topic-btn active" data-tutorial="session" role="tab" aria-selected="true">
-                                <span class="tutorial-topic-num">1</span>
-                                <span>Running a Photo Session</span>
-                            </button>
-                            <button type="button" class="tutorial-topic-btn" data-tutorial="printing" role="tab" aria-selected="false">
-                                <span class="tutorial-topic-num">2</span>
-                                <span>Printing &amp; Handing Over</span>
-                            </button>
-                            <button type="button" class="tutorial-topic-btn" data-tutorial="gallery" role="tab" aria-selected="false">
-                                <span class="tutorial-topic-num">3</span>
-                                <span>Using the Session Gallery</span>
-                            </button>
-                            <button type="button" class="tutorial-topic-btn" data-tutorial="audio" role="tab" aria-selected="false">
-                                <span class="tutorial-topic-num">4</span>
-                                <span>Camera, Audio &amp; Music</span>
-                            </button>
-                            <button type="button" class="tutorial-topic-btn" data-tutorial="troubleshooting" role="tab" aria-selected="false">
-                                <span class="tutorial-topic-num">5</span>
-                                <span>Quick Troubleshooting</span>
-                            </button>
-                        </div>
-                    </aside>
-
-                    <div class="glass-card tutorial-detail-card">
-                        <div class="tutorial-panel active" data-tutorial-panel="session">
-                            <div class="tutorial-panel-head">
-                                <div>
-                                    <span class="tutorial-kicker">Step-by-Step Guide 1</span>
-                                    <h3>Running a Photo Session</h3>
-                                </div>
-                                <button type="button" class="btn studio-import-btn tutorial-jump-btn" data-tutorial-jump="tab-booth">Open Photobooth</button>
-                            </div>
-                            <ol class="guide-list tutorial-steps-list">
-                                <li><span class="guide-step-num">1</span><div><strong>Pick a Strip Template:</strong> On the right panel of the Photobooth tab, click any approved template card (for example <strong>Christmas - Red</strong> or <strong>Christmas - Green</strong>).</div></li>
-                                <li><span class="guide-step-num">2</span><div><strong>Enter Guest &amp; Booth Options:</strong> Type the guest name in the <strong>Guest</strong> box at the bottom bar, then check <strong>Filter</strong>, <strong>Layout</strong> (1 or 2 Strips), <strong>Corners</strong>, and countdown <strong>Delay</strong>.</div></li>
-                                <li><span class="guide-step-num">3</span><div><strong>Check the Guest Screen:</strong> Confirm the second monitor/browser window at <code>/guest</code> shows the live mirrored camera feed for the guests.</div></li>
-                                <li><span class="guide-step-num">4</span><div><strong>Start &amp; Guide 3 Shots:</strong> Click <strong>Pose &amp; Snap</strong>. The booth plays the voice guide, counts down, captures 3 shots, renders the final strip, and logs the queue automatically.</div></li>
-                            </ol>
-                        </div>
-
-                        <div class="tutorial-panel" data-tutorial-panel="printing">
-                            <div class="tutorial-panel-head">
-                                <div>
-                                    <span class="tutorial-kicker">Step-by-Step Guide 2</span>
-                                    <h3>Printing &amp; Handing Over</h3>
-                                </div>
-                                <button type="button" class="btn studio-import-btn tutorial-jump-btn" data-tutorial-jump="tab-booth">Open Photobooth</button>
-                            </div>
-                            <ol class="guide-list tutorial-steps-list">
-                                <li><span class="guide-step-num">1</span><div><strong>Update Payment Status:</strong> In the Session Complete window, click <strong>Paid</strong> once the guest completes payment, or leave <strong>Not Paid</strong> if collecting at pickup.</div></li>
-                                <li><span class="guide-step-num">2</span><div><strong>Choose Copy Count &amp; Print:</strong> Use <strong>&minus;</strong> / <strong>+</strong> to set the number of copies for the group, then click <strong>Print</strong>. Printing automatically marks the session as <strong>Given</strong>.</div></li>
-                                <li><span class="guide-step-num">3</span><div><strong>Share Digital Copy:</strong> Guests can scan the <strong>Save to Phone</strong> QR code right from the screen, or you can click <strong>Download PNG</strong> to save a copy locally.</div></li>
-                                <li><span class="guide-step-num">4</span><div><strong>Prepare for Next Guest:</strong> Click <strong>Finish &amp; Next Guest</strong> so the guest screen clears and the booth is ready for the next queue number.</div></li>
-                            </ol>
-                        </div>
-
-                        <div class="tutorial-panel" data-tutorial-panel="gallery">
-                            <div class="tutorial-panel-head">
-                                <div>
-                                    <span class="tutorial-kicker">Step-by-Step Guide 3</span>
-                                    <h3>Using the Session Gallery</h3>
-                                </div>
-                                <button type="button" class="btn studio-import-btn tutorial-jump-btn" data-tutorial-jump="tab-gallery">Open Gallery</button>
-                            </div>
-                            <ol class="guide-list tutorial-steps-list">
-                                <li><span class="guide-step-num">1</span><div><strong>Filter Unfinished Orders:</strong> Use <strong>All</strong>, <strong>Unpaid</strong>, or <strong>Not Given</strong> at the top of the Gallery to find guests waiting for their prints.</div></li>
-                                <li><span class="guide-step-num">2</span><div><strong>Reprint or View RAW Clips:</strong> Click any session strip image to reopen its Print/QR modal, or click the folder icon on a card to open its RAW photos and video.</div></li>
-                                <li><span class="guide-step-num">3</span><div><strong>Toggle Status Anytime:</strong> Click the <strong>Paid / Not Paid</strong> or <strong>Given / Not Given</strong> pills directly on a card to update both the local tracker and Google Sheets.</div></li>
-                                <li><span class="guide-step-num">4</span><div><strong>Sync &amp; Re-upload Drive:</strong> Use <strong>Sync Sheets</strong> to pull updates or <strong>Fix Drive</strong> if an upload timed out during slow campus Wi-Fi.</div></li>
-                            </ol>
-                        </div>
-
-                        <div class="tutorial-panel" data-tutorial-panel="audio">
-                            <div class="tutorial-panel-head">
-                                <div>
-                                    <span class="tutorial-kicker">Step-by-Step Guide 4</span>
-                                    <h3>Camera, Audio &amp; Music</h3>
-                                </div>
-                                <button type="button" class="btn studio-import-btn tutorial-jump-btn" data-tutorial-jump="settings:audio">Open Settings Drawer</button>
-                            </div>
-                            <ol class="guide-list tutorial-steps-list">
-                                <li><span class="guide-step-num">1</span><div><strong>Open the Pull-Out Drawer:</strong> Click the gear icon on the top-right or the handle tab on the right edge of the screen.</div></li>
-                                <li><span class="guide-step-num">2</span><div><strong>Switch Camera or Mirror:</strong> Under <strong>Camera &amp; Audio</strong>, pick the active webcam (such as <strong>Iriun Webcam</strong>), toggle <strong>Mirror</strong>, or click <strong>Test Feed</strong>.</div></li>
-                                <li><span class="guide-step-num">3</span><div><strong>Balance Sound Levels:</strong> Adjust <strong>Voice Guide</strong>, <strong>Background Music</strong>, and <strong>Sound Effects</strong> sliders independently — changes save automatically.</div></li>
-                                <li><span class="guide-step-num">4</span><div><strong>Pick Background Tracks:</strong> Switch to the <strong>Music</strong> tab inside the drawer to play, pause, shuffle, or queue approved event tracks.</div></li>
-                            </ol>
-                        </div>
-
-                        <div class="tutorial-panel" data-tutorial-panel="troubleshooting">
-                            <div class="tutorial-panel-head">
-                                <div>
-                                    <span class="tutorial-kicker">Step-by-Step Guide 5</span>
-                                    <h3>Quick Troubleshooting</h3>
-                                </div>
-                                <button type="button" class="btn studio-import-btn tutorial-jump-btn" data-tutorial-jump="settings:sync">Open Cloud &amp; Sync</button>
-                            </div>
-                            <ol class="guide-list tutorial-steps-list">
-                                <li><span class="guide-step-num">1</span><div><strong>Black Camera Screen:</strong> Make sure the webcam software (or USB cable) is active, then open Settings &rarr; <strong>Camera &amp; Audio</strong> and click <strong>Refresh</strong>.</div></li>
-                                <li><span class="guide-step-num">2</span><div><strong>No Voice Guide or Shutter Sound:</strong> Check the speaker output in Windows, open Settings &rarr; <strong>Camera &amp; Audio</strong>, and click <strong>Test</strong> / <strong>Snap</strong>.</div></li>
-                                <li><span class="guide-step-num">3</span><div><strong>Guest Screen Closed Accidentally:</strong> Open a browser tab to <code>http://localhost:5000/guest</code> on the second display and press Fullscreen.</div></li>
-                                <li><span class="guide-step-num">4</span><div><strong>Sync / Template Changes Needed:</strong> Webhook URLs, script bridges, queue resets, and template deletions are locked in Staff Mode. Ask the PSSC Lead Admin to unlock with the Admin PIN.</div></li>
-                            </ol>
-                        </div>
-                    </div>
                 </div>
             </section>
 

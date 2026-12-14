@@ -1,0 +1,383 @@
+/* Interactive spotlight, pulsing focus circle & animated SVG arrow tour for PSSC Technical Staff */
+(() => {
+    const STEPS = [
+        {
+            selector: '#viewfinderWrapper',
+            title: 'Check the Live Camera Preview',
+            text: 'Make sure guests are centered inside this frame. The guest display at /guest mirrors this view automatically.',
+            placement: 'right',
+            prepare() {
+                if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
+                document.getElementById('navBooth')?.click();
+            }
+        },
+        {
+            selector: '#templateCardsGrid',
+            title: 'Choose a Photo Strip Template',
+            text: 'Click any approved template here to load it into the live strip preview before taking photos.',
+            placement: 'left',
+            prepare() {
+                if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
+                document.getElementById('navBooth')?.click();
+            }
+        },
+        {
+            selector: '.booth-opts',
+            title: 'Set Guest Name & Options',
+            text: 'Enter the guest name and confirm Filter, Layout (1 or 2 Strips), Corners, and countdown Delay.',
+            placement: 'top',
+            prepare() {
+                if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
+                document.getElementById('navBooth')?.click();
+            }
+        },
+        {
+            selector: '#btnStartBooth',
+            title: 'Start the Photo Session',
+            text: 'Click Pose & Snap to launch the 3-shot countdown. Voice prompts guide guests, then Print & QR open automatically.',
+            placement: 'top',
+            prepare() {
+                if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
+                document.getElementById('navBooth')?.click();
+            }
+        },
+        {
+            selector: '.gallery-toolbar',
+            title: 'Track Orders in Gallery',
+            text: 'Filter All, Unpaid, or Not Given orders, click any strip to reprint or check RAW clips, and sync updates to Sheets.',
+            placement: 'bottom',
+            prepare() {
+                if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
+                document.getElementById('navGallery')?.click();
+            }
+        },
+        {
+            selector: '.studio-lib-toolbar',
+            title: 'Inspect Templates Zoomed In',
+            text: 'Switch between Standard and Zoomed previews, or click any template card artwork to inspect it full-size.',
+            placement: 'bottom',
+            prepare() {
+                if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
+                document.getElementById('navStudio')?.click();
+            }
+        },
+        {
+            selector: '#settingsAudioCard',
+            title: 'Adjust Camera, Audio & Music',
+            text: 'Pull out this Settings drawer anytime to switch webcams, balance Voice/Music/SFX volumes, or play event music.',
+            placement: 'left',
+            prepare() {
+                if (typeof window.openSettingsDrawer === 'function') window.openSettingsDrawer('audio');
+            }
+        },
+        {
+            selector: '.sidebar-staff-footer',
+            title: 'Protected Staff Mode',
+            text: 'Scripts and destructive edits stay locked so nothing breaks mid-event. Ask the PSSC Lead Admin to unlock with the Admin PIN.',
+            placement: 'right',
+            prepare() {
+                if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
+                document.getElementById('navBooth')?.click();
+                const sidebar = document.getElementById('appSidebar');
+                if (sidebar && sidebar.classList.contains('is-collapsed')) {
+                    document.getElementById('btnToggleSidebar')?.click();
+                }
+            }
+        }
+    ];
+
+    let overlay = null;
+    let backdrop = null;
+    let spotlight = null;
+    let beacon = null;
+    let arrowSvg = null;
+    let arrowPath = null;
+    let popover = null;
+    let progressFill = null;
+    let stepBadge = null;
+    let stepTitle = null;
+    let stepText = null;
+    let btnPrev = null;
+    let btnNext = null;
+
+    let currentIdx = 0;
+    let isActive = false;
+    let settleTimer = null;
+
+    function ensureOverlay() {
+        if (overlay) return;
+
+        overlay = document.createElement('div');
+        overlay.id = 'staffTourOverlay';
+        overlay.className = 'tour-overlay hidden';
+        overlay.setAttribute('aria-live', 'polite');
+
+        overlay.innerHTML = `
+            <div class="tour-backdrop-click"></div>
+            <div class="tour-spotlight" aria-hidden="true"></div>
+            <div class="tour-beacon" aria-hidden="true">
+                <span class="tour-beacon-ring"></span>
+                <span class="tour-beacon-core"></span>
+            </div>
+            <svg class="tour-arrow-svg" aria-hidden="true">
+                <defs>
+                    <marker id="tourArrowHead" markerWidth="10" markerHeight="10" refX="7" refY="5" orient="auto" markerUnits="strokeWidth">
+                        <path d="M1,1 L9,5 L1,9 L3.2,5 Z" class="tour-arrow-head-fill"></path>
+                    </marker>
+                </defs>
+                <path class="tour-arrow-glow" d=""></path>
+                <path class="tour-arrow-path" d="" marker-end="url(#tourArrowHead)"></path>
+            </svg>
+            <div class="tour-popover" role="dialog" aria-modal="true" aria-labelledby="tourStepTitle">
+                <div class="tour-progress-track"><div class="tour-progress-fill"></div></div>
+                <div class="tour-popover-head">
+                    <span class="tour-step-pill" id="tourStepBadge">Step 1 of ${STEPS.length}</span>
+                    <button type="button" class="tour-close-x" id="btnTourClose" aria-label="Close guided tour" title="Close">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+                <h3 class="tour-popover-title" id="tourStepTitle"></h3>
+                <p class="tour-popover-text" id="tourStepText"></p>
+                <div class="tour-popover-actions">
+                    <button type="button" class="btn btn-secondary btn-sm tour-skip-btn" id="btnTourSkip">Skip</button>
+                    <div class="tour-nav-group">
+                        <button type="button" class="btn btn-secondary btn-sm" id="btnTourBack">Back</button>
+                        <button type="button" class="btn studio-import-btn tour-next-btn" id="btnTourNext">Next</button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(overlay);
+
+        backdrop = overlay.querySelector('.tour-backdrop-click');
+        spotlight = overlay.querySelector('.tour-spotlight');
+        beacon = overlay.querySelector('.tour-beacon');
+        arrowSvg = overlay.querySelector('.tour-arrow-svg');
+        arrowPath = overlay.querySelector('.tour-arrow-path');
+        popover = overlay.querySelector('.tour-popover');
+        progressFill = overlay.querySelector('.tour-progress-fill');
+        stepBadge = overlay.querySelector('#tourStepBadge');
+        stepTitle = overlay.querySelector('#tourStepTitle');
+        stepText = overlay.querySelector('#tourStepText');
+        btnPrev = overlay.querySelector('#btnTourBack');
+        btnNext = overlay.querySelector('#btnTourNext');
+
+        overlay.querySelector('#btnTourClose').addEventListener('click', stopTour);
+        overlay.querySelector('#btnTourSkip').addEventListener('click', stopTour);
+        backdrop.addEventListener('click', stopTour);
+        btnPrev.addEventListener('click', () => goToStep(currentIdx - 1));
+        btnNext.addEventListener('click', () => {
+            if (currentIdx >= STEPS.length - 1) {
+                stopTour();
+            } else {
+                goToStep(currentIdx + 1);
+            }
+        });
+    }
+
+    function computeRectWithPadding(el, pad = 7) {
+        const r = el.getBoundingClientRect();
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const left = Math.max(4, r.left - pad);
+        const top = Math.max(4, r.top - pad);
+        const right = Math.min(vw - 4, r.right + pad);
+        const bottom = Math.min(vh - 4, r.bottom + pad);
+        return {
+            left,
+            top,
+            right,
+            bottom,
+            width: Math.max(24, right - left),
+            height: Math.max(24, bottom - top),
+            cx: (left + right) / 2,
+            cy: (top + bottom) / 2
+        };
+    }
+
+    function placePopoverAndArrow(spot, preferred) {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const popW = Math.min(336, vw - 24);
+        popover.style.width = `${popW}px`;
+        const popH = popover.offsetHeight || 195;
+        const gap = 30;
+        const margin = 14;
+
+        const candidates = [preferred, 'right', 'left', 'bottom', 'top'].filter((v, i, a) => v && a.indexOf(v) === i);
+        let chosenSide = candidates[0];
+        let x = margin;
+        let y = margin;
+
+        for (const side of candidates) {
+            if (side === 'right' && spot.right + gap + popW <= vw - margin) {
+                chosenSide = 'right';
+                x = spot.right + gap;
+                y = Math.min(Math.max(margin, spot.cy - popH / 2), vh - popH - margin);
+                break;
+            }
+            if (side === 'left' && spot.left - gap - popW >= margin) {
+                chosenSide = 'left';
+                x = spot.left - gap - popW;
+                y = Math.min(Math.max(margin, spot.cy - popH / 2), vh - popH - margin);
+                break;
+            }
+            if (side === 'bottom' && spot.bottom + gap + popH <= vh - margin) {
+                chosenSide = 'bottom';
+                x = Math.min(Math.max(margin, spot.cx - popW / 2), vw - popW - margin);
+                y = spot.bottom + gap;
+                break;
+            }
+            if (side === 'top' && spot.top - gap - popH >= margin) {
+                chosenSide = 'top';
+                x = Math.min(Math.max(margin, spot.cx - popW / 2), vw - popW - margin);
+                y = spot.top - gap - popH;
+                break;
+            }
+        }
+
+        // Fallback if target spans almost full viewport height/width
+        if (x === margin && y === margin) {
+            x = Math.min(Math.max(margin, vw - popW - 28), vw - popW - margin);
+            y = Math.min(Math.max(margin, vh - popH - 28), vh - popH - margin);
+            chosenSide = spot.cx < x ? 'right' : 'left';
+        }
+
+        popover.style.left = `${Math.round(x)}px`;
+        popover.style.top = `${Math.round(y)}px`;
+
+        const pr = {
+            left: x,
+            top: y,
+            right: x + popW,
+            bottom: y + popH,
+            cx: x + popW / 2,
+            cy: y + popH / 2
+        };
+
+        // Pick closest anchor points between popover and spotlight target
+        let sx, sy, tx, ty, cx1, cy1;
+        if (chosenSide === 'right') {
+            sx = pr.left;
+            sy = Math.min(Math.max(pr.top + 24, spot.cy), pr.bottom - 24);
+            tx = spot.right + 5;
+            ty = Math.min(Math.max(spot.top + 16, sy), spot.bottom - 16);
+            cx1 = (sx + tx) / 2;
+            cy1 = sy - 26;
+        } else if (chosenSide === 'left') {
+            sx = pr.right;
+            sy = Math.min(Math.max(pr.top + 24, spot.cy), pr.bottom - 24);
+            tx = spot.left - 5;
+            ty = Math.min(Math.max(spot.top + 16, sy), spot.bottom - 16);
+            cx1 = (sx + tx) / 2;
+            cy1 = sy - 26;
+        } else if (chosenSide === 'bottom') {
+            sx = Math.min(Math.max(pr.left + 28, spot.cx), pr.right - 28);
+            sy = pr.top;
+            tx = spot.cx;
+            ty = spot.bottom + 5;
+            cx1 = sx + 26;
+            cy1 = (sy + ty) / 2;
+        } else {
+            sx = Math.min(Math.max(pr.left + 28, spot.cx), pr.right - 28);
+            sy = pr.bottom;
+            tx = spot.cx;
+            ty = spot.top - 5;
+            cx1 = sx - 26;
+            cy1 = (sy + ty) / 2;
+        }
+
+        const d = `M ${Math.round(sx)} ${Math.round(sy)} Q ${Math.round(cx1)} ${Math.round(cy1)} ${Math.round(tx)} ${Math.round(ty)}`;
+        arrowSvg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+        arrowPath.setAttribute('d', d);
+        overlay.querySelector('.tour-arrow-glow').setAttribute('d', d);
+
+        // Place pulsing focus circle right where the arrow lands
+        beacon.style.left = `${Math.round(tx)}px`;
+        beacon.style.top = `${Math.round(ty)}px`;
+    }
+
+    function positionCurrentStep() {
+        if (!isActive) return;
+        const step = STEPS[currentIdx];
+        const target = document.querySelector(step.selector);
+        if (!target) return;
+
+        const rect = target.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+
+        const spot = computeRectWithPadding(target, 7);
+        spotlight.style.left = `${Math.round(spot.left)}px`;
+        spotlight.style.top = `${Math.round(spot.top)}px`;
+        spotlight.style.width = `${Math.round(spot.width)}px`;
+        spotlight.style.height = `${Math.round(spot.height)}px`;
+
+        placePopoverAndArrow(spot, step.placement);
+    }
+
+    function goToStep(idx) {
+        if (!isActive) return;
+        clearTimeout(settleTimer);
+        currentIdx = Math.max(0, Math.min(STEPS.length - 1, idx));
+        const step = STEPS[currentIdx];
+
+        if (typeof step.prepare === 'function') {
+            step.prepare();
+        }
+
+        stepBadge.textContent = `Step ${currentIdx + 1} of ${STEPS.length}`;
+        stepTitle.textContent = step.title;
+        stepText.textContent = step.text;
+        progressFill.style.width = `${Math.round(((currentIdx + 1) / STEPS.length) * 100)}%`;
+        btnPrev.disabled = currentIdx === 0;
+        btnNext.textContent = currentIdx === STEPS.length - 1 ? 'Finish' : 'Next';
+
+        requestAnimationFrame(() => {
+            positionCurrentStep();
+            // Re-measure after drawer/sidebar spring transitions settle
+            settleTimer = setTimeout(positionCurrentStep, 280);
+        });
+    }
+
+    function startTour(startIndex = 0) {
+        ensureOverlay();
+        isActive = true;
+        overlay.classList.remove('hidden');
+        goToStep(startIndex);
+    }
+
+    function stopTour() {
+        if (!overlay || !isActive) return;
+        clearTimeout(settleTimer);
+        isActive = false;
+        overlay.classList.add('hidden');
+    }
+
+    window.startStaffTour = startTour;
+    window.stopStaffTour = stopTour;
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('btnStartStaffTour')?.addEventListener('click', () => startTour(0));
+        document.getElementById('btnSidebarStaffTour')?.addEventListener('click', () => startTour(0));
+
+        window.addEventListener('resize', () => {
+            if (isActive) positionCurrentStep();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (!isActive) return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                stopTour();
+            } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                if (currentIdx >= STEPS.length - 1) stopTour();
+                else goToStep(currentIdx + 1);
+            } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                goToStep(currentIdx - 1);
+            }
+        });
+    });
+})();

@@ -3145,152 +3145,36 @@ input::placeholder {
     display: none;
 }
 
-.sidebar.is-collapsed .sidebar-admin-btn {
+.sidebar.is-collapsed .sidebar-admin-btn,
+.sidebar.is-collapsed .sidebar-tour-btn {
     width: 44px;
     height: 38px;
     padding: 0;
     margin: 0 auto;
 }
 
-/* Tutorials Tab */
-.tutorials-layout {
-    display: grid;
-    grid-template-columns: 270px minmax(0, 1fr);
-    gap: 16px;
-    height: 100%;
-    min-height: 0;
-}
-
-.tutorials-nav-card {
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    align-self: start;
-}
-
-.tutorials-nav-header h2 {
-    margin: 0 0 3px;
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--t1);
-}
-
-.tutorials-nav-header p {
-    margin: 0;
-    font-size: 12px;
-    color: var(--t3);
-    line-height: 1.4;
-}
-
-.tutorials-topic-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.tutorial-topic-btn {
+.sidebar-tour-btn {
     width: 100%;
-    padding: 10px 12px;
-    border-radius: var(--r-lg);
-    border: 1px solid var(--b1);
-    background: var(--s2);
-    color: var(--t2);
-    font-size: 12.5px;
-    font-weight: 600;
-    font-family: var(--font);
-    text-align: left;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    cursor: pointer;
-    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-
-.tutorial-topic-btn:hover {
-    background: var(--s3);
-    color: var(--t1);
-}
-
-.tutorial-topic-btn.active {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--bg1);
     background: var(--gdim);
-    border-color: var(--bg1);
     color: var(--g);
+    font-size: 11.5px;
     font-weight: 700;
-}
-
-.tutorial-topic-num {
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: var(--s1);
-    border: 1px solid var(--b1);
-    font-size: 11px;
-    font-weight: 700;
+    font-family: var(--font);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
+    gap: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: filter 140ms ease, transform 140ms ease;
 }
 
-.tutorial-topic-btn.active .tutorial-topic-num {
-    background: var(--g);
-    border-color: transparent;
-    color: #fff;
-}
-
-.tutorial-detail-card {
-    padding: 20px 22px;
-    overflow-y: auto;
-    min-height: 0;
-}
-
-.tutorial-panel {
-    display: none;
-    flex-direction: column;
-    gap: 16px;
-}
-
-.tutorial-panel.active {
-    display: flex;
-}
-
-.tutorial-panel-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 14px;
-    border-bottom: 1px solid var(--b1);
-    flex-wrap: wrap;
-}
-
-.tutorial-kicker {
-    display: block;
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--g);
-    margin-bottom: 2px;
-}
-
-.tutorial-panel-head h3 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--t1);
-}
-
-.tutorial-jump-btn {
-    height: 34px !important;
-    padding: 0 14px !important;
-    font-size: 12px !important;
-}
-
-.tutorial-steps-list li {
-    font-size: 13px;
-    line-height: 1.5;
+.sidebar-tour-btn:hover {
+    filter: brightness(1.08);
 }
 
 /* Staff Lock Rules */
@@ -3383,9 +3267,230 @@ body.staff-locked #topbarQueueChip {
     font-size: 12.5px !important;
 }
 
-@media (max-width: 820px) {
-    .tutorials-layout {
-        grid-template-columns: 1fr;
-        height: auto;
+/* ══════════ ANIMATED SPOTLIGHT & ARROW GUIDED TOUR ══════════ */
+.tour-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    pointer-events: none;
+}
+
+.tour-overlay.hidden {
+    display: none !important;
+}
+
+.tour-backdrop-click {
+    position: fixed;
+    inset: 0;
+    pointer-events: auto;
+    background: transparent;
+}
+
+.tour-spotlight {
+    position: fixed;
+    border-radius: 14px;
+    border: 2px solid var(--xmas-gold, #f59e0b);
+    box-shadow:
+        0 0 0 9999px rgba(4, 10, 7, 0.72),
+        0 0 0 5px rgba(251, 191, 36, 0.22),
+        0 0 28px rgba(34, 197, 94, 0.35);
+    pointer-events: none;
+    transition: left 320ms var(--apple-spring), top 320ms var(--apple-spring), width 320ms var(--apple-spring), height 320ms var(--apple-spring);
+}
+
+.tour-beacon {
+    position: fixed;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    z-index: 10052;
+    transition: left 320ms var(--apple-spring), top 320ms var(--apple-spring);
+}
+
+.tour-beacon-core {
+    position: absolute;
+    left: -6px;
+    top: -6px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--xmas-gold, #fbbf24);
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.85);
+}
+
+.tour-beacon-ring {
+    position: absolute;
+    left: -18px;
+    top: -18px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 2.5px solid var(--xmas-gold, #fbbf24);
+    animation: tourPulseRing 1.45s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes tourPulseRing {
+    0% {
+        transform: scale(0.45);
+        opacity: 0.95;
     }
+    100% {
+        transform: scale(1.65);
+        opacity: 0;
+    }
+}
+
+.tour-arrow-svg {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 10051;
+}
+
+.tour-arrow-glow {
+    fill: none;
+    stroke: rgba(251, 191, 36, 0.28);
+    stroke-width: 7;
+    stroke-linecap: round;
+}
+
+.tour-arrow-path {
+    fill: none;
+    stroke: var(--xmas-gold, #fbbf24);
+    stroke-width: 2.8;
+    stroke-linecap: round;
+    stroke-dasharray: 9 7;
+    animation: tourDashFlow 0.85s linear infinite;
+}
+
+.tour-arrow-head-fill {
+    fill: var(--xmas-gold, #fbbf24);
+}
+
+@keyframes tourDashFlow {
+    from {
+        stroke-dashoffset: 32;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+.tour-popover {
+    position: fixed;
+    z-index: 10055;
+    pointer-events: auto;
+    background: var(--s1);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--r-xl);
+    padding: 14px 16px 15px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), var(--bevel-top);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: left 320ms var(--apple-spring), top 320ms var(--apple-spring);
+}
+
+.tour-progress-track {
+    height: 3px;
+    border-radius: 999px;
+    background: var(--s2);
+    overflow: hidden;
+}
+
+.tour-progress-fill {
+    height: 100%;
+    width: 12.5%;
+    background: linear-gradient(90deg, var(--g), var(--xmas-gold, #fbbf24));
+    border-radius: 999px;
+    transition: width 240ms ease;
+}
+
+.tour-popover-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tour-step-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: var(--r-pill);
+    background: var(--gdim);
+    border: 1px solid var(--bg1);
+    color: var(--g);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.tour-close-x {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid var(--b1);
+    background: var(--s2);
+    color: var(--t2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.tour-close-x:hover {
+    background: var(--s3);
+    color: var(--t1);
+}
+
+.tour-popover-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--t1);
+}
+
+.tour-popover-text {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.48;
+    color: var(--t2);
+}
+
+.tour-popover-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.tour-nav-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.tour-popover .btn {
+    height: 32px !important;
+    padding: 0 13px !important;
+    font-size: 12px !important;
+}
+
+.tour-overlay .tour-beacon-ring {
+    animation: tourPulseRing 1.45s cubic-bezier(0.22, 1, 0.36, 1) infinite !important;
+}
+
+.tour-overlay .tour-arrow-path {
+    animation: tourDashFlow 0.85s linear infinite !important;
+}
+
+.tour-overlay .tour-spotlight,
+.tour-overlay .tour-beacon,
+.tour-overlay .tour-popover {
+    transition: left 320ms var(--apple-spring), top 320ms var(--apple-spring), width 320ms var(--apple-spring), height 320ms var(--apple-spring) !important;
 }
