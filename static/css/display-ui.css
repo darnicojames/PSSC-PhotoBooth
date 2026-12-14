@@ -192,30 +192,30 @@ body.viewfinder-popout {
 
 .btn-gradient {
     background: var(--grad-g);
-    color: #02200c;
+    color: #ffffff;
     font-weight: 650;
     border: none;
-    box-shadow: 0 2px 10px rgba(34, 197, 94, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    box-shadow: 0 2px 10px rgba(220, 38, 38, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .btn-gradient:hover {
     transform: translateY(-1px);
-    box-shadow: 0 4px 16px rgba(34, 197, 94, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    box-shadow: 0 4px 16px rgba(220, 38, 38, 0.48), 0 0 12px rgba(251, 191, 36, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .btn-gradient:active {
     transform: scale(0.97);
 }
 
-/* ═══════════════ MAIN 3-COLUMN STUDIO LAYOUT ═══════════════ */
+/* ═══════════════ MAIN VIEWFINDER STAGE & PULL-OUT DRAWERS ═══════════════ */
 .vf-main {
     flex: 1;
     display: flex;
     flex-direction: row;
     align-items: center;
-    justify-content: space-between;
-    padding: 16px 24px;
-    gap: 20px;
+    justify-content: center;
+    padding: 16px 46px;
+    gap: 0;
     position: relative;
     box-sizing: border-box;
     overflow: hidden;
@@ -223,28 +223,143 @@ body.viewfinder-popout {
     height: calc(100vh - 56px);
 }
 
-/* ═══════════════ GUEST SIDE DOCKS (LEFT & RIGHT) ═══════════════ */
-.guest-side-dock {
+/* ═══════════════ DUAL PULL-OUT TABS & DRAWERS ═══════════════ */
+.guest-pullout-tab {
+    position: fixed;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 95;
+    width: 32px;
+    height: 74px;
+    background: var(--s0);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--b1);
+    color: var(--t2);
     display: flex;
     flex-direction: column;
-    z-index: 30;
-    pointer-events: auto;
-    flex-shrink: 0;
-}
-
-.guest-side-left {
-    width: 210px;
-    gap: 10px;
-}
-
-.guest-side-right {
-    width: 240px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
     align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    box-shadow: var(--shadow-subtle);
+    transition: left 280ms var(--apple-spring), right 280ms var(--apple-spring), background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.guest-pullout-tab:hover {
+    background: var(--s3);
+    color: var(--t1);
+    border-color: var(--b2);
+}
+
+.guest-pullout-tab .pullout-chevron {
+    transition: transform 240ms var(--apple-spring);
+}
+
+.guest-pullout-tab.is-open .pullout-chevron {
+    transform: rotate(180deg);
+}
+
+.guest-pullout-left {
+    left: 0;
+    border-left: none;
+    border-radius: 0 12px 12px 0;
+}
+
+.guest-pullout-left.is-open {
+    left: 256px;
+}
+
+.guest-pullout-right {
+    right: 0;
+    border-right: none;
+    border-radius: 12px 0 0 12px;
+}
+
+.guest-pullout-right.is-open {
+    right: 280px;
+}
+
+.guest-pullout-drawer {
+    position: fixed;
+    top: 56px;
+    bottom: 0;
+    z-index: 90;
+    padding: 16px 14px;
+    background: var(--s0);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition: transform 280ms var(--apple-spring);
+    overflow-y: auto;
+}
+
+.guest-pullout-drawer-left {
+    left: 0;
+    width: 256px;
+    border-right: 1px solid var(--b1);
+    transform: translateX(-100%);
+}
+
+.guest-pullout-drawer-left.is-open {
+    transform: translateX(0);
+}
+
+.guest-pullout-drawer-right {
+    right: 0;
+    width: 280px;
+    border-left: 1px solid var(--b1);
+    transform: translateX(100%);
+}
+
+.guest-pullout-drawer-right.is-open {
+    transform: translateX(0);
+}
+
+.guest-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.drawer-close-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid var(--b1);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--t2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.drawer-close-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: var(--b2);
+    color: #ffffff;
+}
+
+.guest-pullout-drawer-right .guest-ticket-card {
     height: 100%;
     max-height: 100%;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding: 0;
+}
+
+.guest-pullout-drawer-right .guest-ticket-wrapper {
+    max-height: none;
 }
 
 /* Side Dock Label & Dot */
@@ -878,24 +993,22 @@ body.is-fullscreen .vf-header {
 }
 
 body.is-fullscreen .vf-main {
-    padding: 18px 24px;
+    padding: 18px 46px;
     height: 100vh;
-    gap: 24px;
+    gap: 0;
 }
 
 body.is-fullscreen .vf-container {
     border-radius: var(--r-xl);
 }
 
-body.is-fullscreen .guest-side-right {
-    width: 250px;
+body.is-fullscreen .guest-pullout-drawer {
+    top: 0;
 }
 
 /* ═══════════════ RESPONSIVE BREAKPOINTS ═══════════════ */
 @media (max-width: 1024px) {
-    .guest-side-left { width: 175px; }
-    .guest-side-right { width: 200px; }
-    .vf-main { padding: 12px 16px; gap: 14px; }
+    .vf-main { padding: 12px 42px; }
 }
 
 @media (max-width: 860px) {
@@ -905,10 +1018,11 @@ body.is-fullscreen .guest-side-right {
 }
 
 @media (max-width: 680px) {
-    body.viewfinder-popout { height: auto; min-height: 100dvh; overflow: auto; }
-    .vf-main { flex-direction: column; height: auto; overflow: visible; }
-    .guest-side-left, .guest-side-right { width: 100%; }
-    .vf-container { min-height: 50vh; }
+    .vf-main { padding: 10px 38px; }
+    .guest-pullout-drawer-left { width: min(256px, 82vw); }
+    .guest-pullout-left.is-open { left: min(256px, 82vw); }
+    .guest-pullout-drawer-right { width: min(280px, 84vw); }
+    .guest-pullout-right.is-open { right: min(280px, 84vw); }
 }
 
 /* ═══════════════ ACCESSIBILITY & PREFERENCES ═══════════════ */
