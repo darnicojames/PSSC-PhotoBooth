@@ -165,7 +165,6 @@
 
         overlay.querySelector('#btnTourClose').addEventListener('click', stopTour);
         overlay.querySelector('#btnTourSkip').addEventListener('click', stopTour);
-        backdrop.addEventListener('click', stopTour);
         btnPrev.addEventListener('click', () => goToStep(currentIdx - 1));
         btnNext.addEventListener('click', () => {
             if (currentIdx >= STEPS.length - 1) {
@@ -199,16 +198,16 @@
     function placePopoverAndArrow(spot, preferred) {
         const vw = window.innerWidth;
         const vh = window.innerHeight;
-        const popW = Math.min(336, vw - 24);
+        const popW = Math.min(308, vw - 24);
         popover.style.width = `${popW}px`;
         const popH = popover.offsetHeight || 195;
-        const gap = 30;
+        const gap = 46;
         const margin = 14;
 
         const candidates = [preferred, 'right', 'left', 'bottom', 'top'].filter((v, i, a) => v && a.indexOf(v) === i);
         let chosenSide = candidates[0];
-        let x = margin;
-        let y = margin;
+        let x = null;
+        let y = null;
 
         for (const side of candidates) {
             if (side === 'right' && spot.right + gap + popW <= vw - margin) {
@@ -237,8 +236,8 @@
             }
         }
 
-        // Fallback if target spans almost full viewport height/width
-        if (x === margin && y === margin) {
+        // Fallback if target spans most of viewport
+        if (x === null || y === null) {
             x = Math.min(Math.max(margin, vw - popW - 28), vw - popW - margin);
             y = Math.min(Math.max(margin, vh - popH - 28), vh - popH - margin);
             chosenSide = spot.cx < x ? 'right' : 'left';
