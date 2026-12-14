@@ -183,7 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
             adminToggleLabel.textContent = isLocked ? 'Admin Lock' : 'Lock Staff Mode';
         }
         if (sidebarStaffSubtitle) {
-            sidebarStaffSubtitle.textContent = isLocked ? 'Staff Edition · Guided Mode' : 'Admin Unlocked';
+            sidebarStaffSubtitle.textContent = isLocked ? 'Staff Edition' : 'Admin Unlocked';
         }
         if (isLocked) {
             const importBtn = document.getElementById('viewTabImport');
