@@ -209,13 +209,15 @@ def serve_audio(filename):
                     return send_from_directory(BUNDLED_MUSIC_LIBRARY_DIR, lib_fn)
         except Exception:
             pass
+    # Bundled voiceovers win over legacy runtime copies so a shipped Christmas
+    # set can never be shadowed by stale files left in the data/audio folder.
+    bundled_static_audio = os.path.join(BUNDLE_STATIC_DIR, 'audio')
+    if os.path.exists(os.path.join(bundled_static_audio, filename)):
+        return send_from_directory(bundled_static_audio, filename)
     if os.path.exists(os.path.join(AUDIO_DIR, filename)):
         return send_from_directory(AUDIO_DIR, filename)
     if os.path.exists(os.path.join(BUNDLED_AUDIO_DIR, filename)):
         return send_from_directory(BUNDLED_AUDIO_DIR, filename)
-    bundled_static_audio = os.path.join(BUNDLE_STATIC_DIR, 'audio')
-    if os.path.exists(os.path.join(bundled_static_audio, filename)):
-        return send_from_directory(bundled_static_audio, filename)
     return jsonify({'error': 'Audio not found'}), 404
 
 # --- TEMPLATE APIS ---

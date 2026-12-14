@@ -393,29 +393,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const AUDIO_CATEGORIES = {
         'welcome': [
-            { file: 'welcome_wtm_superstars.mp3', title: "World Teachers' Month: Superstars Edition!" },
-            { file: 'welcome_wtm_vips.mp3', title: "Make Way for Our VIP Teachers!" }
+            { file: 'xmas_welcome_1.mp3', title: "Merry Christmas! Let's Get Snapping!" },
+            { file: 'xmas_welcome_2.mp3', title: "Season's Greetings from the Christmas Booth!" },
+            { file: 'xmas_welcome_3.mp3', title: "Jingle All the Way In!" }
         ],
         // photo1 intentionally removed: no voice prompt for picture 1 (welcome serves as cue)
         'photo2': [
-            { file: 'get_ready_2_wtm_highfashion.mp3', title: "Picture 2: High-Fashion Teacher Energy!" },
-            { file: 'get_ready_2_wtm_incoming.mp3', title: "Picture 2 Incoming: Don't Hold Back!" },
-            { file: 'switch_props_wtm_energy.mp3', title: "Main Character Energy! Swap Your Props!" }
+            { file: 'xmas_photo2_1.mp3', title: "Picture 2: Bring the Christmas Cheer!" },
+            { file: 'xmas_photo2_2.mp3', title: "Picture 2: Shine Like a Christmas Star!" },
+            { file: 'xmas_photo2_3.mp3', title: "Picture 2: Let the Holiday Magic Do the Rest!" }
         ],
         'photo3': [
-            { file: 'get_ready_3_wtm_grandfinale.mp3', title: "Grand Finale: Ultimate Superstar Pose!" },
-            { file: 'get_ready_3_wtm_bawalmahiyain.mp3', title: "Last Shot Alert: Bawal Mahiyain!" }
+            { file: 'xmas_photo3_1.mp3', title: "Last Shot: Make It Magical!" },
+            { file: 'xmas_photo3_2.mp3', title: "Final Picture: Strike Your Merriest Pose!" },
+            { file: 'xmas_photo3_3.mp3', title: "One Last One: Bring the Holiday Drama!" }
         ],
         'countdown': [
             { file: 'countdown.mp3', title: "3, 2, 1..." }
         ],
         'complete': [
-            { file: 'complete_wtm_sensational.mp3', title: "Sensational! 100 Out of 10!" },
-            { file: 'complete_wtm_perfection.mp3', title: "Perfection on Camera! Happy Teachers' Month!" }
+            { file: 'xmas_complete_1.mp3', title: "Sensational! Your Keepsake Is Ready!" },
+            { file: 'xmas_complete_2.mp3', title: "Picture Perfect! Holiday Strip Ready!" },
+            { file: 'xmas_complete_3.mp3', title: "Wonderful! Go Make Someone's Day!" }
         ],
         'cancelled': [
-            { file: 'cancelled_wtm_nacut.mp3', title: "Ay, Na-Cut ang Show? Click Start Again!" },
-            { file: 'cancelled_wtm_standard.mp3', title: "Session Cancelled" }
+            { file: 'xmas_cancelled_1.mp3', title: "Session Wrapped Up Early - Start Again Anytime!" },
+            { file: 'xmas_cancelled_2.mp3', title: "Session Cancelled - the Holiday Magic Stays!" }
         ]
     };
 
@@ -2403,23 +2406,13 @@ document.addEventListener('DOMContentLoaded', () => {
             // Play beep for any count above 3
             if (count > 3) playBeepSound(880, 0.1);
 
-            // Fire countdown voice guide at exactly 3.5 seconds remaining:
-            // If total countdown >= 4s, schedule it 0.5s after the tick that shows "4"
-            // If total countdown == 3s, fire immediately (count starts at 3)
+            // Fire the countdown voice guide when the overlay shows "3".
+            // countdown.mp3 is an exact 3.0s "Three, Two, One", so the spoken
+            // numbers land on the same ticks for every delay length (3/5/10/15s).
             let countdownVoiceFired = false;
             function maybeFireCountdownVoice(currentCount) {
                 if (countdownVoiceFired) return;
-                if (currentCount === 4) {
-                    // 0.5s after the "4" tick = 3.5s remaining
-                    const t = setTimeout(() => {
-                        if (activeSessionToken === token && !countdownVoiceFired) {
-                            countdownVoiceFired = true;
-                            playAudioCategory('countdown');
-                        }
-                    }, 500);
-                    activeTimers.push(t);
-                } else if (currentCount === 3) {
-                    // countdown starts at 3: fire immediately (already at 3.0s remaining)
+                if (currentCount === 3) {
                     countdownVoiceFired = true;
                     playAudioCategory('countdown');
                 }
