@@ -60,7 +60,7 @@
         {
             selector: '.topbar-right',
             title: 'Display, Settings & Queue Bar',
-            text: 'Switch Fullscreen mode, toggle Snowfall, change Light/Dark theme, pull open Settings, or check the current Queue number.',
+            text: 'Switch Fullscreen mode, toggle Snowfall, change Light/Dark theme, pull open Settings, or click the Queue counter to reset it.',
             placement: 'bottom',
             prepare() {
                 resetToBooth(false);
@@ -134,7 +134,7 @@
         {
             selector: '.sidebar-staff-footer',
             title: 'Protected PSSC Staff Mode',
-            text: 'Scripts, queue resets, and deletions stay protected during events. Ask the PSSC Lead Admin to unlock with the Admin PIN if needed.',
+            text: 'Scripts, cloud settings, and deletions stay protected during events. Ask the PSSC Lead Admin to unlock with the Admin PIN if needed.',
             placement: 'right',
             prepare() {
                 if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();

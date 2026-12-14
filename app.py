@@ -372,17 +372,10 @@ def apply_image_filter(img, filter_type):
 
     elif filter_type == 'sepia':
         bw = ImageOps.grayscale(img)
-        sepia_img = Image.new('RGB', bw.size)
-        pixels = sepia_img.load()
-        bw_pixels = bw.load()
-        for x in range(bw.width):
-            for y in range(bw.height):
-                p = bw_pixels[x, y]
-                r = min(255, int(p * 1.08))
-                g = min(255, int(p * 0.90))
-                b = min(255, int(p * 0.68))
-                pixels[x, y] = (r, g, b)
-        res = sepia_img.convert('RGBA')
+        r = bw.point(lambda p: min(255, int(p * 1.08)))
+        g = bw.point(lambda p: min(255, int(p * 0.90)))
+        b = bw.point(lambda p: min(255, int(p * 0.68)))
+        res = Image.merge('RGB', (r, g, b)).convert('RGBA')
         if alpha:
             res.putalpha(alpha)
         return res
@@ -402,6 +395,7 @@ def composite_session():
     guest_name_input = data.get('guest_name', 'Guest').strip() or 'Guest'
     layout_option = data.get('layout', 'single') # 'single' or 'double'
     corners_style = (data.get('corners') or 'sharp').lower() # 'sharp' or 'curved'
+    use_curves = (corners_style == 'curved')
     paid_status = (data.get('paid') or 'Paid').strip()
     given_status = (data.get('given') or 'Not Given').strip()
 
@@ -519,8 +513,6 @@ def composite_session():
         except Exception:
             pass
 
-        use_curves = (corners_style == 'curved')
-
         if not use_curves:
             # Sharp 90-degree rectangular cutouts matching sharp template slots without showing colored corner borders
             base_img.paste(photo_cropped, (paste_x, paste_y), photo_cropped)
@@ -563,13 +555,9 @@ def composite_session():
         double_canvas.paste(final_output, (width, 0), final_output)
         final_output = double_canvas
 
-    # Save output file to SESSION_DIR and static/sessions/ (Lossless Maximum PNG Quality at 300 DPI!)
+    # Save output file to SESSION_DIR (Lossless Maximum PNG Quality at 300 DPI!)
     output_filepath = os.path.join(SESSION_DIR, output_filename)
     final_output.save(output_filepath, 'PNG', optimize=False, dpi=(300, 300))
-    
-    static_session_dir = os.path.join(BASE_DIR, 'static', 'sessions')
-    os.makedirs(static_session_dir, exist_ok=True)
-    final_output.save(os.path.join(static_session_dir, output_filename), 'PNG', optimize=False, dpi=(300, 300))
 
     # ── RAW CLIPS & PICTURES FOLDER SAVING ────────────────────────────
     session_raw_dir, session_folder_name, safe_guest_name = get_session_raw_dir(queue_number, safe_guest_name, now)
@@ -851,32 +839,20 @@ def launch_windows_explorer(target_path):
     target = os.path.normpath(target_path)
     if not os.path.exists(target):
         os.makedirs(target, exist_ok=True)
-    
-    success = False
-    
-    # Method 1: Shell.Application COM object via PowerShell (talks directly to the active desktop Explorer shell)
-    try:
-        ps_cmd = f"(New-Object -ComObject Shell.Application).Open('{target}')"
-        subprocess.Popen(['powershell', '-WindowStyle', 'Hidden', '-Command', ps_cmd], shell=False)
-        success = True
-    except Exception as e:
-        print("[EXPLORER COM] PowerShell COM launch notice:", e)
 
-    # Method 2: Direct explorer.exe execution (forces new top-level window)
+    try:
+        os.startfile(target)
+        return True
+    except Exception as e:
+        print("[EXPLORER] os.startfile notice:", e)
+
     try:
         subprocess.Popen(['explorer.exe', target], shell=False)
-        success = True
+        return True
     except Exception as e:
         print("[EXPLORER EXE] Direct explorer.exe notice:", e)
 
-    # Method 3: os.startfile fallback
-    try:
-        os.startfile(target)
-        success = True
-    except Exception:
-        pass
-
-    return success
+    return False
 
 @app.route('/api/open-raw-folder', methods=['POST'])
 def open_raw_folder():
@@ -1077,8 +1053,6 @@ def get_queue_status():
 
 @app.route('/api/queue/reset', methods=['POST'])
 def reset_queue_endpoint():
-    if not is_admin_request():
-        return admin_required_response()
     data = request.json or {}
     start_number = data.get('start_number', 1)
     try:
@@ -1115,7 +1089,7 @@ def reset_queue_endpoint():
                 ctx.check_hostname = False
                 ctx.verify_mode = ssl.CERT_NONE
                 req = urllib.request.Request(sheets_url, data=data_bytes, headers={'Content-Type': 'application/json'})
-                with urllib.request.urlopen(req, context=ctx, timeout=4) as resp:
+                with urllib.request.urlopen(req, context=ctx, timeout=3) as resp:
                     resp_text = resp.read().decode('utf-8', errors='ignore')
                     sheets_synced = True
                     sheets_message = f"Google Sheets webhook notified"
@@ -1144,7 +1118,7 @@ def reset_queue_endpoint():
                 ctx.check_hostname = False
                 ctx.verify_mode = ssl.CERT_NONE
                 req = urllib.request.Request(drive_url, data=data_bytes, headers={'Content-Type': 'application/json'})
-                with urllib.request.urlopen(req, context=ctx, timeout=4) as resp:
+                with urllib.request.urlopen(req, context=ctx, timeout=3) as resp:
                     drive_synced = True
                     drive_message = "Google Drive webhook notified"
             except Exception as e:
@@ -1173,6 +1147,7 @@ def get_gallery():
     sessions = database.get_all_sessions()
     for s in sessions:
         s['output_url'] = f"/sessions/{s['output_path']}"
+        s['file_exists'] = os.path.exists(os.path.join(SESSION_DIR, s['output_path']))
     return jsonify({'success': True, 'sessions': sessions})
 
 @app.route('/api/gallery/<int:session_id>', methods=['DELETE'])
@@ -1235,12 +1210,15 @@ def update_session_status_api(session_id):
 
 @app.route('/api/cloud/sync-from-sheets', methods=['GET', 'POST'])
 def sync_from_sheets():
+    silent = request.args.get('silent') in ('1', 'true', 'yes')
     target_url = database.get_config('google_sheets_url', '').strip()
     if not target_url or not target_url.startswith('http') or 'script.google.com' not in target_url:
-        return jsonify({
+        err_payload = {
             'success': False,
+            'skipped': silent,
             'error': 'Google Sheets Web App URL not configured or invalid. Please check Settings.'
-        }), 400
+        }
+        return jsonify(err_payload), (200 if silent else 400)
 
     try:
         import urllib.request, json, ssl
@@ -1279,10 +1257,13 @@ def sync_from_sheets():
             'updated_count': updated_count
         })
     except Exception as e:
+        err_msg = f"Failed to sync with Google Sheets: {str(e)}"
+        if silent:
+            return jsonify({'success': False, 'skipped': True, 'error': err_msg}), 200
         return jsonify({
             'success': False,
-            'error': f"Failed to sync with Google Sheets: {str(e)}"
-        }), 500
+            'error': err_msg
+        }), 502
 
 @app.route('/api/cloud/test-sync', methods=['POST'])
 def test_cloud_sync():
@@ -1388,102 +1369,103 @@ def repair_drive_uploads():
     cancel_repair_flag = False
     is_repair_running = True
 
-    target_url = database.get_config('google_sheets_url', '').strip()
-    if not target_url or not target_url.startswith('http') or 'script.google.com' not in target_url:
+    try:
+        target_url = database.get_config('google_sheets_url', '').strip()
+        if not target_url or not target_url.startswith('http') or 'script.google.com' not in target_url:
+            return jsonify({'success': False, 'error': 'Google Sheets Web App URL is not configured.'}), 400
+
+        drive_folder_id = "1RVezpDehiH95Be-shltRgJhUAZsuNcrk"
+        raw_drive_url = database.get_config('google_drive_url', '').strip()
+        if '/folders/' in raw_drive_url:
+            parts = raw_drive_url.split('/folders/')[-1].split('?')[0].split('#')[0].strip('/')
+            if parts:
+                drive_folder_id = parts
+
+        # Query ONLY recent sessions that encountered Drive Error (never old historical sessions)
+        with database.get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT id, queue_number, guest_name, output_path, drive_url 
+                FROM sessions 
+                WHERE (drive_url LIKE '%Drive Error%' OR drive_url LIKE '%Tinanggihang%')
+                ORDER BY id DESC
+                LIMIT 10
+            """)
+            broken_sessions = [dict(r) for r in cursor.fetchall()]
+
+        if not broken_sessions:
+            return jsonify({'success': True, 'message': 'All saved sessions already have valid Google Drive links!', 'repaired': 0})
+
+        repaired = 0
+        errors = []
+        import urllib.request, ssl, base64
+
+        for s in broken_sessions:
+            if cancel_repair_flag:
+                print("Notice: Drive repair upload cancelled by operator.")
+                break
+            s_id = s['id']
+            q_num = s.get('queue_number') or s_id
+            fname = s.get('output_path') or f"PSSC_Q{q_num}.png"
+            
+            # Look for photo on disk in SESSION_DIR or static/sessions
+            photo_path = os.path.join(SESSION_DIR, fname)
+            if not os.path.exists(photo_path):
+                photo_path = os.path.join(BASE_DIR, 'static', 'sessions', fname)
+            if not os.path.exists(photo_path):
+                continue
+
+            try:
+                with open(photo_path, 'rb') as f:
+                    img_b64 = base64.b64encode(f.read()).decode('utf-8')
+
+                sess_raw_dir, sess_folder_nm, s_guest = find_or_create_session_raw_dir(q_num, s.get('guest_name'))
+
+                payload = {
+                    'action': 'reupload_photo',
+                    'queue_number': q_num,
+                    'name': s_guest,
+                    'filename': fname,
+                    'folder_id': drive_folder_id,
+                    'session_folder_name': sess_folder_nm,
+                    'image_base64': img_b64
+                }
+
+                data_bytes = json.dumps(payload).encode('utf-8')
+                ctx = ssl.create_default_context()
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+                req = urllib.request.Request(target_url, data=data_bytes, headers={'Content-Type': 'application/json'})
+                with urllib.request.urlopen(req, context=ctx, timeout=30) as resp:
+                    resp_text = resp.read().decode('utf-8', errors='ignore')
+                    res_json = json.loads(resp_text)
+                    drive_res = res_json.get('drive_url', '')
+                    if drive_res and not drive_res.startswith('Drive Error') and not 'Tinanggihang' in drive_res and drive_res != '-':
+                        database.update_session_status(s_id, drive_url=drive_res)
+                        repaired += 1
+                    elif 'Drive Error' in drive_res or 'Tinanggihang' in drive_res:
+                        errors.append(f"Q#{q_num}: {drive_res}")
+                        break  # Stop early if permissions are denied
+            except Exception as e:
+                errors.append(f"Q#{q_num}: {str(e)}")
+
+        if repaired > 0:
+            return jsonify({
+                'success': True,
+                'repaired': repaired,
+                'total_found': len(broken_sessions),
+                'message': f"Successfully uploaded {repaired} photo(s) to Google Drive and synced to Google Sheets!"
+            })
+        else:
+            err_msg = errors[0] if errors else "No photos could be uploaded."
+            return jsonify({
+                'success': False,
+                'repaired': 0,
+                'errors': errors,
+                'error': f"Failed to upload to Drive: {err_msg}. Please verify DriveApp permission is granted in Apps Script first."
+            }), 400
+    finally:
         is_repair_running = False
-        return jsonify({'success': False, 'error': 'Google Sheets Web App URL is not configured.'}), 400
-
-    drive_folder_id = "1RVezpDehiH95Be-shltRgJhUAZsuNcrk"
-    raw_drive_url = database.get_config('google_drive_url', '').strip()
-    if '/folders/' in raw_drive_url:
-        parts = raw_drive_url.split('/folders/')[-1].split('?')[0].split('#')[0].strip('/')
-        if parts:
-            drive_folder_id = parts
-
-    # Query ONLY recent sessions that encountered Drive Error (never old historical sessions)
-    with database.get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT id, queue_number, guest_name, output_path, drive_url 
-            FROM sessions 
-            WHERE (drive_url LIKE '%Drive Error%' OR drive_url LIKE '%Tinanggihang%')
-            ORDER BY id DESC
-            LIMIT 10
-        """)
-        broken_sessions = [dict(r) for r in cursor.fetchall()]
-
-    if not broken_sessions:
-        is_repair_running = False
-        return jsonify({'success': True, 'message': 'All saved sessions already have valid Google Drive links!', 'repaired': 0})
-
-    repaired = 0
-    errors = []
-    import urllib.request, ssl, base64
-
-    for s in broken_sessions:
-        if cancel_repair_flag:
-            print("Notice: Drive repair upload cancelled by operator.")
-            break
-        s_id = s['id']
-        q_num = s.get('queue_number') or s_id
-        fname = s.get('output_path') or f"PSSC_Q{q_num}.png"
-        
-        # Look for photo on disk in SESSION_DIR or static/sessions
-        photo_path = os.path.join(SESSION_DIR, fname)
-        if not os.path.exists(photo_path):
-            photo_path = os.path.join(BASE_DIR, 'static', 'sessions', fname)
-        if not os.path.exists(photo_path):
-            continue
-
-        try:
-            with open(photo_path, 'rb') as f:
-                img_b64 = base64.b64encode(f.read()).decode('utf-8')
-
-            sess_raw_dir, sess_folder_nm, s_guest = find_or_create_session_raw_dir(q_num, s.get('guest_name'))
-
-            payload = {
-                'action': 'reupload_photo',
-                'queue_number': q_num,
-                'name': s_guest,
-                'filename': fname,
-                'folder_id': drive_folder_id,
-                'session_folder_name': sess_folder_nm,
-                'image_base64': img_b64
-            }
-
-            data_bytes = json.dumps(payload).encode('utf-8')
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            req = urllib.request.Request(target_url, data=data_bytes, headers={'Content-Type': 'application/json'})
-            with urllib.request.urlopen(req, context=ctx, timeout=30) as resp:
-                resp_text = resp.read().decode('utf-8', errors='ignore')
-                res_json = json.loads(resp_text)
-                drive_res = res_json.get('drive_url', '')
-                if drive_res and not drive_res.startswith('Drive Error') and not 'Tinanggihang' in drive_res and drive_res != '-':
-                    database.update_session_status(s_id, drive_url=drive_res)
-                    repaired += 1
-                elif 'Drive Error' in drive_res or 'Tinanggihang' in drive_res:
-                    errors.append(f"Q#{q_num}: {drive_res}")
-                    break  # Stop early if permissions are denied
-        except Exception as e:
-            errors.append(f"Q#{q_num}: {str(e)}")
-
-    if repaired > 0:
-        return jsonify({
-            'success': True,
-            'repaired': repaired,
-            'total_found': len(broken_sessions),
-            'message': f"Successfully uploaded {repaired} photo(s) to Google Drive and synced to Google Sheets!"
-        })
-    else:
-        err_msg = errors[0] if errors else "No photos could be uploaded."
-        return jsonify({
-            'success': False,
-            'repaired': 0,
-            'errors': errors,
-            'error': f"Failed to upload to Drive: {err_msg}. Please verify DriveApp permission is granted in Apps Script first."
-        }), 400
 
 MUSIC_LIBRARY_DIR = os.path.join(AUDIO_DIR, 'music_library')
 os.makedirs(MUSIC_LIBRARY_DIR, exist_ok=True)
@@ -1835,7 +1817,7 @@ log.setLevel(logging.ERROR)
 
 @app.after_request
 def log_requests(response):
-    if request.path.startswith('/api/') or request.path.startswith('/previews/'):
+    if request.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate, max-age=0'
         response.headers['Pragma'] = 'no-cache'
         response.headers['Expires'] = '0'
@@ -1843,6 +1825,8 @@ def log_requests(response):
             now_str = time.strftime('%H:%M:%S')
             print(f"[{now_str}] [API CALL] {request.method} {request.path} » Status {response.status_code}", flush=True)
             sys.stdout.flush()
+    elif request.path.startswith('/previews/'):
+        response.headers['Cache-Control'] = 'public, max-age=86400'
     return response
 
 @app.route('/api/log-action', methods=['GET', 'POST'])
@@ -2056,4 +2040,4 @@ if __name__ == '__main__':
     print(" [LIVE LOG STREAM ACTIVE] Ready for live updates!")
     print("=======================================================\n", flush=True)
     sys.stdout.flush()
-    app.run(host='127.0.0.1', port=port, debug=False)
+    app.run(host='127.0.0.1', port=port, debug=False, threaded=True)

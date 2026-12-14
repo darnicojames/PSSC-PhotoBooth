@@ -7,13 +7,15 @@ DB_PATH = os.path.join(os.path.dirname(__file__), 'database', 'photobooth.db')
 
 def get_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
+    conn.execute('PRAGMA busy_timeout = 15000')
     conn.row_factory = sqlite3.Row
     return conn
 
 def init_db():
     with get_db() as conn:
         cursor = conn.cursor()
+        cursor.execute('PRAGMA journal_mode = WAL')
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS templates (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,6 +45,18 @@ def init_db():
             CREATE TABLE IF NOT EXISTS config (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS music_library (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                filename TEXT NOT NULL,
+                source_url TEXT,
+                source TEXT DEFAULT 'spotify',
+                playlist_name TEXT DEFAULT NULL,
+                is_active INTEGER DEFAULT 0,
+                created_at REAL NOT NULL
             )
         ''')
         try:

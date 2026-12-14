@@ -411,6 +411,24 @@ input::placeholder {
     border-color: var(--bg1);
 }
 
+.topbar-queue-reset-icon {
+    opacity: 0.72;
+    flex-shrink: 0;
+    transition: transform 180ms ease, opacity 150ms ease;
+}
+
+.topbar-chip:hover .topbar-queue-reset-icon {
+    opacity: 1;
+    transform: rotate(-45deg);
+}
+
+.gallery-load-more-wrap {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: center;
+    padding: 12px 0 4px;
+}
+
 .appearance-toggle {
     width: 36px;
     height: 36px;
@@ -3269,10 +3287,6 @@ body.staff-locked .studio-grid {
 
 body:not(.staff-locked) .staff-sync-status-card {
     display: none !important;
-}
-
-body.staff-locked #topbarQueueChip {
-    cursor: default;
 }
 
 /* Admin PIN Modal */

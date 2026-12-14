@@ -87,30 +87,54 @@
 
         const burstParticles = [];
         let animId = null;
+        let lastTime = 0;
 
         function isDarkMode() {
             return document.documentElement.dataset.appearance === 'dark' || document.body.classList.contains('viewfinder-popout');
         }
 
-        function drawCrystalFlake(x, y, radius, rotation, strokeColor, alpha) {
+        function createCrystalSprite(strokeColor) {
+            const size = 32;
+            const sprite = document.createElement('canvas');
+            sprite.width = Math.ceil(size * dpr);
+            sprite.height = Math.ceil(size * dpr);
+            const sctx = sprite.getContext('2d');
+            sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            sctx.translate(size / 2, size / 2);
+            sctx.strokeStyle = strokeColor;
+            sctx.lineWidth = 1.6;
+            sctx.lineCap = 'round';
+            const radius = 12;
+            for (let i = 0; i < 6; i++) {
+                sctx.rotate(Math.PI / 3);
+                sctx.beginPath();
+                sctx.moveTo(0, 0);
+                sctx.lineTo(0, -radius);
+                sctx.moveTo(0, -radius * 0.58);
+                sctx.lineTo(-radius * 0.26, -radius * 0.78);
+                sctx.moveTo(0, -radius * 0.58);
+                sctx.lineTo(radius * 0.26, -radius * 0.78);
+                sctx.stroke();
+            }
+            return sprite;
+        }
+
+        const crystalSprites = {
+            darkWhite: createCrystalSprite('#f0f9ff'),
+            darkGold: createCrystalSprite('#fde68a'),
+            lightWhite: createCrystalSprite('#64748b'),
+            lightGold: createCrystalSprite('#b45309')
+        };
+
+        function drawCrystalFlake(x, y, radius, rotation, dark, isGold, alpha) {
+            const key = dark ? (isGold ? 'darkGold' : 'darkWhite') : (isGold ? 'lightGold' : 'lightWhite');
+            const sprite = crystalSprites[key];
+            const halfSize = radius * (16 / 12);
             ctx.save();
             ctx.translate(x, y);
             ctx.rotate(rotation);
             ctx.globalAlpha = alpha;
-            ctx.strokeStyle = strokeColor;
-            ctx.lineWidth = 1.15;
-            ctx.lineCap = 'round';
-            for (let i = 0; i < 6; i++) {
-                ctx.rotate(Math.PI / 3);
-                ctx.beginPath();
-                ctx.moveTo(0, 0);
-                ctx.lineTo(0, -radius);
-                ctx.moveTo(0, -radius * 0.58);
-                ctx.lineTo(-radius * 0.26, -radius * 0.78);
-                ctx.moveTo(0, -radius * 0.58);
-                ctx.lineTo(radius * 0.26, -radius * 0.78);
-                ctx.stroke();
-            }
+            ctx.drawImage(sprite, -halfSize, -halfSize, halfSize * 2, halfSize * 2);
             ctx.restore();
         }
 
@@ -135,15 +159,17 @@
         }
 
         function renderFrame(time) {
+            const dt = lastTime ? Math.min(50, Math.max(4, time - lastTime)) / 16.667 : 1;
+            lastTime = time;
             ctx.clearRect(0, 0, vw, vh);
             const dark = isDarkMode();
 
             if (snowEnabled) {
                 for (let i = 0; i < flakes.length; i++) {
                     const f = flakes[i];
-                    f.y += f.vy;
-                    f.x += f.vx + Math.sin(time * 0.0012 + f.phase) * f.swayAmp;
-                    f.rot += f.vRot;
+                    f.y += f.vy * dt;
+                    f.x += (f.vx + Math.sin(time * 0.0012 + f.phase) * f.swayAmp) * dt;
+                    f.rot += f.vRot * dt;
 
                     if (f.y > vh + 10) {
                         f.y = -10;
@@ -153,10 +179,7 @@
                     else if (f.x < -10) f.x = vw + 10;
 
                     if (f.isCrystal) {
-                        const strokeCol = dark
-                            ? (f.isGold ? '#fde68a' : '#f0f9ff')
-                            : (f.isGold ? '#b45309' : '#64748b');
-                        drawCrystalFlake(f.x, f.y, f.r * 1.45, f.rot, strokeCol, f.alpha * (dark ? 0.88 : 0.72));
+                        drawCrystalFlake(f.x, f.y, f.r * 1.45, f.rot, dark, f.isGold, f.alpha * (dark ? 0.88 : 0.72));
                     } else if (dark) {
                         ctx.beginPath();
                         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
@@ -182,15 +205,15 @@
 
             for (let i = burstParticles.length - 1; i >= 0; i--) {
                 const p = burstParticles[i];
-                p.life += 16;
+                p.life += dt * 16.667;
                 if (p.life >= p.maxLife) {
                     burstParticles.splice(i, 1);
                     continue;
                 }
-                p.vy += 0.045;
-                p.x += p.vx;
-                p.y += p.vy;
-                p.rot += p.vRot;
+                p.vy += 0.045 * dt;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.rot += p.vRot * dt;
                 const progress = p.life / p.maxLife;
                 const alpha = Math.max(0, 1 - progress * progress);
 
@@ -211,11 +234,13 @@
                 animId = requestAnimationFrame(renderFrame);
             } else {
                 animId = null;
+                lastTime = 0;
             }
         }
 
         function ensureRunning() {
             if (!animId && !document.hidden && (snowEnabled || burstParticles.length > 0)) {
+                lastTime = 0;
                 animId = requestAnimationFrame(renderFrame);
             }
         }

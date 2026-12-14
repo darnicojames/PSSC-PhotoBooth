@@ -59,6 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const webcamVideo = document.getElementById('webcamVideo');
     const liveOverlayCanvas = document.getElementById('liveOverlayCanvas');
     const viewfinderWrapper = document.getElementById('viewfinderWrapper');
+    const cameraEmptyState = document.getElementById('cameraEmptyState');
     const cameraStatusText = document.getElementById('cameraStatusText');
     const cameraStatusPill = document.getElementById('cameraStatusPill');
     const filterSelect = document.getElementById('filterSelect');
@@ -256,7 +257,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentSfxVolume = 2.0;
 
     if (localStorage.getItem('pssc_vol_voice') !== null) {
-        currentVoiceVolume = Math.max(0, Math.min(2.0, parseFloat(localStorage.getItem('pssc_vol_voice')) || 2.0));
+        const storedVoice = parseFloat(localStorage.getItem('pssc_vol_voice'));
+        if (!isNaN(storedVoice)) {
+            currentVoiceVolume = Math.max(0, Math.min(2.0, storedVoice));
+        }
     }
     if (localStorage.getItem('pssc_vol_music') !== null) {
         currentMusicVolume = Math.max(0, Math.min(1, parseFloat(localStorage.getItem('pssc_vol_music')) || 0));
@@ -1574,11 +1578,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Window closed polling fallback
     setInterval(() => {
         if (isViewfinderPoppedOut && popoutWindowRef && popoutWindowRef.closed) {
-            if (!guestHeartbeatTimeout) {
-                setPopoutActive(false);
-            }
+            setPopoutActive(false);
         }
-    }, 400);
+    }, 1000);
 
     // Broadcast option adjustments live to guest HUD
     if (guestNameInput) {
@@ -1608,7 +1610,7 @@ document.addEventListener('DOMContentLoaded', () => {
         cornersSelect.addEventListener('change', () => {
             localStorage.setItem('pssc_corners_style', cornersSelect.value);
             broadcastSync('CORNERS_CHANGE', { corners: cornersSelect.value });
-            renderLiveTicket();
+            renderLiveTicketCanvas(capturedPhotos);
         });
     }
 
@@ -2465,28 +2467,29 @@ document.addEventListener('DOMContentLoaded', () => {
             rawCtx.drawImage(webcamVideo, 0, 0, vw, vh);
         }
 
-        // 2. Filtered frame (bakes guest's aesthetic choice)
-        const filteredCanvas = document.createElement('canvas');
-        filteredCanvas.width = vw;
-        filteredCanvas.height = vh;
-        const filteredCtx = filteredCanvas.getContext('2d', { alpha: false });
-        if (filteredCtx) {
-            filteredCtx.imageSmoothingEnabled = true;
-            filteredCtx.imageSmoothingQuality = 'high';
-            const filterStr = getCanvasFilterString();
-            if (filterStr && filterStr !== 'none') {
-                filteredCtx.filter = filterStr;
-            }
-            if (isMirrored) {
-                filteredCtx.translate(vw, 0);
-                filteredCtx.scale(-1, 1);
-            }
-            filteredCtx.drawImage(webcamVideo, 0, 0, vw, vh);
-            filteredCtx.filter = 'none';
-        }
-
         const rawData = rawCanvas.toDataURL('image/png');
-        const filteredData = filteredCanvas.toDataURL('image/png');
+        const filterStr = getCanvasFilterString();
+        let filteredData = rawData;
+
+        // 2. Filtered frame only when a non-default live filter is active
+        if (filterStr && filterStr !== 'none') {
+            const filteredCanvas = document.createElement('canvas');
+            filteredCanvas.width = vw;
+            filteredCanvas.height = vh;
+            const filteredCtx = filteredCanvas.getContext('2d', { alpha: false });
+            if (filteredCtx) {
+                filteredCtx.imageSmoothingEnabled = true;
+                filteredCtx.imageSmoothingQuality = 'high';
+                filteredCtx.filter = filterStr;
+                if (isMirrored) {
+                    filteredCtx.translate(vw, 0);
+                    filteredCtx.scale(-1, 1);
+                }
+                filteredCtx.drawImage(webcamVideo, 0, 0, vw, vh);
+                filteredCtx.filter = 'none';
+            }
+            filteredData = filteredCanvas.toDataURL('image/jpeg', 0.90);
+        }
 
         return {
             raw: rawData,
@@ -2643,6 +2646,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentResultPaid = 'Paid';
     let currentResultGiven = 'Not Given';
     let currentResultCode = '';
+    let currentResultQueueNumber = '';
 
     function updateResultTrackerUI() {
         const modalQueueBadge = document.getElementById('modalQueueBadge');
@@ -2931,9 +2935,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     btnPrintResult.addEventListener('click', () => {
-        updateCurrentSessionStatus(undefined, 'Given');
         const copies = currentPrintCopies || 1;
         const win = window.open('', '_blank');
+        if (!win) {
+            showAppToast('Pop-up blocked. Please allow pop-ups to print strips.', 'error');
+            return;
+        }
+        updateCurrentSessionStatus(undefined, 'Given');
         let pagesHtml = '';
         for (let i = 0; i < copies; i++) {
             pagesHtml += `<div style="page-break-after:always;display:flex;justify-content:center;align-items:center;height:100vh;width:100vw;margin:0;padding:0;"><img src="${resultImage.src}" style="max-height:98vh;max-width:98vw;object-fit:contain;display:block;"></div>`;
@@ -2953,9 +2961,20 @@ document.addEventListener('DOMContentLoaded', () => {
         `);
         win.document.close();
         win.focus();
-        setTimeout(() => {
+        let printed = false;
+        const triggerPrint = () => {
+            if (printed || win.closed) return;
+            printed = true;
             win.print();
-        }, 500);
+        };
+        const firstImg = win.document.querySelector('img');
+        if (firstImg && !firstImg.complete) {
+            firstImg.addEventListener('load', triggerPrint, { once: true });
+            firstImg.addEventListener('error', triggerPrint, { once: true });
+            setTimeout(triggerPrint, 1200);
+        } else {
+            setTimeout(triggerPrint, 150);
+        }
     });
 
     // --- TEMPLATE STUDIO & PSD UPLOAD ---
@@ -3215,7 +3234,12 @@ document.addEventListener('DOMContentLoaded', () => {
             card.querySelector('.btn-use-temp').addEventListener('click', () => selectTemplate(t));
             card.querySelector('.btn-del-temp').addEventListener('click', async () => {
                 if (confirm("Are you sure you want to delete this template from the database?")) {
-                    await fetch(`/api/templates/${t.id}`, { method: 'DELETE', headers: getAdminHeaders() });
+                    const res = await fetch(`/api/templates/${t.id}`, { method: 'DELETE', headers: getAdminHeaders() });
+                    if (!res.ok) {
+                        const errData = await res.json().catch(() => ({}));
+                        showAppToast(errData.error || 'Could not delete template', 'error');
+                        return;
+                    }
                     loadTemplates();
                 }
             });
@@ -3229,12 +3253,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- GALLERY VIEW & QUEUE ORDER TRACKER ---
     let cachedGallerySessions = [];
     let activeGalleryFilter = 'all';
+    const GALLERY_PAGE_SIZE = 36;
+    let galleryRenderLimit = GALLERY_PAGE_SIZE;
 
     document.querySelectorAll('.gallery-filter-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             document.querySelectorAll('.gallery-filter-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             activeGalleryFilter = btn.dataset.filter || 'all';
+            galleryRenderLimit = GALLERY_PAGE_SIZE;
             renderGallery(cachedGallerySessions);
         });
     });
@@ -3272,6 +3299,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await res.json();
             if (data.success) {
                 cachedGallerySessions = data.sessions || [];
+                galleryRenderLimit = GALLERY_PAGE_SIZE;
                 renderGallery(cachedGallerySessions);
             }
         } catch (err) {
@@ -3300,7 +3328,9 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        filtered.forEach(s => {
+        const visibleSessions = filtered.slice(0, galleryRenderLimit);
+
+        visibleSessions.forEach(s => {
             const dateStr = new Date(s.created_at * 1000).toLocaleString(undefined, {
                 month: 'short',
                 day: 'numeric',
@@ -3314,12 +3344,15 @@ document.addEventListener('DOMContentLoaded', () => {
             const templateLabel = s.template_name || 'Photobooth';
             const isPaid = (s.paid_status || 'Paid') === 'Paid';
             const isGiven = (s.given_status || 'Not Given') === 'Given';
+            const hasFile = s.file_exists !== false;
 
             const card = document.createElement('div');
             card.className = 'gallery-card';
             card.innerHTML = `
                 <button type="button" class="gallery-img-wrapper" title="View full resolution" aria-label="View session ${qDisplay}">
-                    <img src="${s.output_url}" alt="Photobooth Session">
+                    ${hasFile
+                        ? `<img src="${s.output_url}" alt="Photobooth Session" loading="lazy" decoding="async" onerror="this.style.display='none'">`
+                        : `<div style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:var(--t3);font-size:11px;padding:8px;text-align:center;">Strip archived</div>`}
                     <span class="gallery-queue-pill" title="${qDisplay}">#${qNum}</span>
                 </button>
                 <div class="gallery-card-info">
@@ -3411,16 +3444,38 @@ document.addEventListener('DOMContentLoaded', () => {
             galleryGrid.appendChild(card);
         });
 
-        document.querySelectorAll('.btn-del-sess').forEach(btn => {
+        galleryGrid.querySelectorAll('.btn-del-sess').forEach(btn => {
             btn.addEventListener('click', async (e) => {
                 e.stopPropagation();
-                const id = e.target.getAttribute('data-id');
+                const id = btn.getAttribute('data-id');
                 if (confirm("Delete this session from gallery?")) {
-                    await fetch(`/api/gallery/${id}`, { method: 'DELETE', headers: getAdminHeaders() });
+                    const res = await fetch(`/api/gallery/${id}`, { method: 'DELETE', headers: getAdminHeaders() });
+                    if (!res.ok) {
+                        const errData = await res.json().catch(() => ({}));
+                        showAppToast(errData.error || 'Could not delete session', 'error');
+                        return;
+                    }
                     loadGallery();
                 }
             });
         });
+
+        if (filtered.length > galleryRenderLimit) {
+            const wrap = document.createElement('div');
+            wrap.className = 'gallery-load-more-wrap';
+            const remaining = filtered.length - galleryRenderLimit;
+            const loadMoreBtn = document.createElement('button');
+            loadMoreBtn.type = 'button';
+            loadMoreBtn.className = 'btn btn-secondary btn-sm';
+            loadMoreBtn.id = 'btnGalleryLoadMore';
+            loadMoreBtn.textContent = `Load More (${remaining} remaining)`;
+            loadMoreBtn.addEventListener('click', () => {
+                galleryRenderLimit += GALLERY_PAGE_SIZE;
+                renderGallery(cachedGallerySessions);
+            });
+            wrap.appendChild(loadMoreBtn);
+            galleryGrid.appendChild(wrap);
+        }
     }
 
     const btnSyncSheets = document.getElementById('btnSyncSheets');
@@ -3430,7 +3485,8 @@ document.addEventListener('DOMContentLoaded', () => {
             btnSyncSheets.disabled = true;
         }
         try {
-            const res = await fetch('/api/cloud/sync-from-sheets');
+            const url = silent ? '/api/cloud/sync-from-sheets?silent=1' : '/api/cloud/sync-from-sheets';
+            const res = await fetch(url);
             const data = await res.json();
             if (data.success) {
                 if (!silent || data.updated_count > 0) {
@@ -3507,6 +3563,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function updatePlayPauseBtn(isPlaying) {
         if (typeof spPlayIcon !== 'undefined' && spPlayIcon) {
             spPlayIcon.innerHTML = isPlaying ? SVG_ICONS.pause : SVG_ICONS.play;
+        }
+        if (typeof btnToggleMusicPlayback !== 'undefined' && btnToggleMusicPlayback) {
+            btnToggleMusicPlayback.innerHTML = isPlaying
+                ? '<svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg> Pause'
+                : '<svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> Play';
         }
     }
 
@@ -4093,7 +4154,12 @@ document.addEventListener('DOMContentLoaded', () => {
             item.querySelector('.btn-del-modal-track').addEventListener('click', async (e) => {
                 e.stopPropagation();
                 if (confirm("Delete this track from playlist?")) {
-                    await fetch(`/api/music/library/${track.id}`, { method: 'DELETE', headers: getAdminHeaders() });
+                    const res = await fetch(`/api/music/library/${track.id}`, { method: 'DELETE', headers: getAdminHeaders() });
+                    if (!res.ok) {
+                        const errData = await res.json().catch(() => ({}));
+                        showAppToast(errData.error || 'Could not delete track', 'error');
+                        return;
+                    }
                     loadMusicPlaylist();
                     closePlaylistModal();
                 }
@@ -4436,7 +4502,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     currentTrackIndex = currentMusicLibraryTracks.findIndex(t => t.id === activeTrack.id);
                     updateSpotifyPlayerUI(activeTrack);
                     if (activeTrack.filename && !isBgMusicPlaying && bgMusicAudio) {
-                        bgMusicAudio.src = `/audio/music_library/${encodeURIComponent(activeTrack.filename)}`;
+                        const nextSrc = `/audio/music_library/${encodeURIComponent(activeTrack.filename)}`;
+                        if (!bgMusicAudio.src || !bgMusicAudio.src.endsWith(nextSrc)) {
+                            bgMusicAudio.src = nextSrc;
+                        }
                     }
                 }
                 applyMusicFilters();
@@ -4500,7 +4569,12 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.addEventListener('click', async (e) => {
                 const id = e.currentTarget.getAttribute('data-id');
                 if (confirm("Delete this track from playlist library?")) {
-                    await fetch(`/api/music/library/${id}`, { method: 'DELETE', headers: getAdminHeaders() });
+                    const res = await fetch(`/api/music/library/${id}`, { method: 'DELETE', headers: getAdminHeaders() });
+                    if (!res.ok) {
+                        const errData = await res.json().catch(() => ({}));
+                        showAppToast(errData.error || 'Could not delete track', 'error');
+                        return;
+                    }
                     loadMusicPlaylist();
                 }
             });
@@ -4766,7 +4840,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (googleSheetsUrlInput) googleSheetsUrlInput.value = data.google_sheets_url || '';
                 if (googleDriveUrlInput) googleDriveUrlInput.value = data.google_drive_url || '';
                 if (topbarQueueText) topbarQueueText.textContent = data.queue_display || 'Queue #1';
-                if (linkOpenGoogleSheet && data.google_sheets_url) linkOpenGoogleSheet.href = data.google_sheets_url;
+                if (linkOpenGoogleSheet && data.google_sheets_url && data.google_sheets_url.includes('docs.google.com/spreadsheets')) {
+                    linkOpenGoogleSheet.href = data.google_sheets_url;
+                }
                 if (linkOpenGoogleDrive && data.google_drive_url) linkOpenGoogleDrive.href = data.google_drive_url;
                 const syncStateText = document.getElementById('staffSyncStateText');
                 if (syncStateText) {
@@ -4789,7 +4865,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 updateVoiceVolume(vVoice, false);
                 updateMusicVolume(vMusic, false);
-                updateSfxVolume(vSfx > 0 ? vSfx : 2.0, false);
+                updateSfxVolume(vSfx, false);
 
                 if (data.selected_template_id) {
                     const serverSavedId = String(data.selected_template_id);
@@ -4816,7 +4892,9 @@ document.addEventListener('DOMContentLoaded', () => {
     async function autoSaveCloudConfig() {
         const sheetsUrl = googleSheetsUrlInput ? googleSheetsUrlInput.value.trim() : '';
         const driveUrl = googleDriveUrlInput ? googleDriveUrlInput.value.trim() : '';
-        if (linkOpenGoogleSheet && sheetsUrl) linkOpenGoogleSheet.href = sheetsUrl;
+        if (linkOpenGoogleSheet && sheetsUrl && sheetsUrl.includes('docs.google.com/spreadsheets')) {
+            linkOpenGoogleSheet.href = sheetsUrl;
+        }
         if (linkOpenGoogleDrive && driveUrl) linkOpenGoogleDrive.href = driveUrl;
         checkSheetsUrlFormat();
 
@@ -5009,7 +5087,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (topbarQueueChip) {
         topbarQueueChip.addEventListener('click', () => {
-            if (!adminPinToken) return;
             openResetQueueModal();
         });
     }
@@ -5064,6 +5141,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     broadcastSync('QUEUE_UPDATED', { next_queue_number: nextQ, queue_display: queueDisplay });
 
                     showStatusNotice(`Queue reset to ${queueDisplay}`);
+                    setTimeout(hideStatusNotice, 3000);
                     logUserAction("Reset Queue", `Counter reset to ${queueDisplay}`);
 
                     const cloud = data.cloud_status || {};

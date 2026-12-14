@@ -843,7 +843,7 @@
                     break;
 
                 case 'DEVICE_CHANGE':
-                    if (data.deviceId) currentDeviceId = data.deviceId;
+                    if (data.deviceId) activeDeviceId = data.deviceId;
                     if (window.opener && window.opener.currentVideoStream && window.opener.currentVideoStream.active) {
                         activeStream = window.opener.currentVideoStream;
                         popoutVideo.srcObject = activeStream;
