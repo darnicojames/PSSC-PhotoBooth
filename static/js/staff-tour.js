@@ -13,6 +13,16 @@
 
     const STEPS = [
         {
+            centered: true,
+            kind: 'welcome',
+            badge: 'Welcome',
+            title: 'Hello, PSSC Staff!',
+            text: 'Would you like a quick guided tutorial of the PhotoBooth software so you know how everything works around here?',
+            prepare() {
+                resetToBooth(true);
+            }
+        },
+        {
             selector: '#viewfinderWrapper',
             title: 'Live Camera Viewfinder',
             text: 'Check guest framing and lighting here before starting. The second screen at /guest mirrors this live feed automatically.',
@@ -147,6 +157,7 @@
         },
         {
             centered: true,
+            kind: 'outro',
             title: 'Did ya get it?',
             text: "If you did, click the Okay button. If you don't get it, click the Replay button to learn about the PhotoBooth again.",
             prepare() {
@@ -248,7 +259,7 @@
         overlay.querySelector('#btnTourClose').addEventListener('click', stopTour);
         btnSkip.addEventListener('click', stopTour);
         btnPrev.addEventListener('click', () => goToStep(currentIdx - 1));
-        btnReplay.addEventListener('click', () => goToStep(0));
+        btnReplay.addEventListener('click', () => goToStep(1));
         btnNext.addEventListener('click', () => {
             if (currentIdx >= STEPS.length - 1) {
                 stopTour();
@@ -414,20 +425,25 @@
         clearTimeout(settleTimer);
         currentIdx = Math.max(0, Math.min(STEPS.length - 1, idx));
         const step = STEPS[currentIdx];
+        const isWelcome = step.kind === 'welcome';
+        const isOutro = step.kind === 'outro';
+        const totalTutorialSteps = STEPS.length - 1;
 
         if (typeof step.prepare === 'function') {
             step.prepare();
         }
 
         overlay.classList.toggle('is-centered-step', Boolean(step.centered));
-        stepBadge.textContent = `Step ${currentIdx + 1} of ${STEPS.length}`;
+        stepBadge.textContent = isWelcome ? (step.badge || 'Welcome') : `Step ${currentIdx} of ${totalTutorialSteps}`;
         stepTitle.textContent = step.title;
         stepText.textContent = step.text;
-        progressFill.style.width = `${Math.round(((currentIdx + 1) / STEPS.length) * 100)}%`;
-        btnPrev.disabled = currentIdx === 0;
-        btnSkip.classList.toggle('hidden', Boolean(step.centered));
-        btnReplay.classList.toggle('hidden', !step.centered);
-        btnNext.textContent = step.centered ? 'Okay' : (currentIdx === STEPS.length - 1 ? 'Finish' : 'Next');
+        progressFill.style.width = isWelcome ? '0%' : `${Math.round((currentIdx / totalTutorialSteps) * 100)}%`;
+        btnPrev.classList.toggle('hidden', isWelcome);
+        btnPrev.disabled = currentIdx <= 1;
+        btnSkip.classList.toggle('hidden', isOutro);
+        btnSkip.textContent = isWelcome ? 'No, thanks' : 'Skip';
+        btnReplay.classList.toggle('hidden', !isOutro);
+        btnNext.textContent = isWelcome ? 'Start Tutorial' : (isOutro ? 'Okay' : 'Next');
 
         requestAnimationFrame(() => {
             positionCurrentStep();
@@ -464,7 +480,7 @@
         }
 
         document.getElementById('btnReplayTourInSettings')?.addEventListener('click', () => {
-            startTour(0);
+            startTour(1);
         });
 
         window.addEventListener('resize', () => {
@@ -482,7 +498,7 @@
                 else goToStep(currentIdx + 1);
             } else if (e.key === 'ArrowLeft') {
                 e.preventDefault();
-                goToStep(currentIdx - 1);
+                if (currentIdx > 1) goToStep(currentIdx - 1);
             }
         });
 
