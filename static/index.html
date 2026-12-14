@@ -56,10 +56,6 @@
                     <span class="sidebar-staff-subtitle" id="sidebarStaffSubtitle">Staff Edition</span>
                 </div>
             </div>
-            <button type="button" class="sidebar-tour-btn" id="btnSidebarStaffTour" title="Start Interactive Guided Tour">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
-                <span class="sidebar-admin-label">Guided Tour</span>
-            </button>
             <button type="button" class="sidebar-admin-btn" id="btnAdminModeToggle" title="Unlock Admin Controls">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                 <span class="sidebar-admin-label" id="adminToggleLabel">Admin Lock</span>
@@ -102,9 +98,6 @@
                 </button>
                 <button class="icon-btn appearance-toggle" id="btnOpenSettingsDrawer" type="button" aria-label="Open settings" title="Settings" aria-expanded="false" aria-controls="settingsDrawer">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                </button>
-                <button class="icon-btn appearance-toggle" id="btnStartStaffTour" type="button" aria-label="Interactive guided tour" title="Interactive Guided Tour">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                 </button>
                 <button type="button" class="topbar-chip" id="topbarQueueChip" title="Queue counter">
                     <span id="topbarQueueText">Queue #1</span>
@@ -401,7 +394,7 @@
         <div class="settings-drawer-body">
             <!-- PANE 1: CAMERA & AUDIO -->
             <div id="settings-pane-audio" class="settings-drawer-pane active">
-                <div class="drawer-section">
+                <div class="drawer-section" id="settingsCameraCard">
                     <div class="drawer-section-head">
                         <span class="drawer-section-title">Camera &amp; Mic</span>
                         <span id="micStatusBadge" class="badge-pill drawer-status-pill">Mic Ready</span>
@@ -508,6 +501,20 @@
                             </datalist>
                         </div>
                     </div>
+                </div>
+
+                <div class="drawer-section" id="settingsTourCard">
+                    <div class="drawer-section-head">
+                        <div>
+                            <span class="drawer-section-title">Startup Guided Tour</span>
+                            <p class="drawer-tour-sub">Show interactive guide automatically on every visit or reload.</p>
+                        </div>
+                        <label class="drawer-switch" title="Show guided tour on page load">
+                            <input type="checkbox" id="toggleAutoTourOnVisit" checked aria-label="Show guided tour on every visit">
+                            <span class="drawer-switch-slider"></span>
+                        </label>
+                    </div>
+                    <button type="button" id="btnReplayTourInSettings" class="btn btn-secondary btn-sm drawer-replay-tour-btn">Replay Guided Tour</button>
                 </div>
             </div>
 
@@ -692,11 +699,8 @@
                     </div>
                 </div>
 
-                <div class="drawer-sync-actions">
-                    <button id="btnTestQueueSync" class="btn btn-secondary btn-sm"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Test Connection</button>
-                    <button id="btnRepairDriveSettings" class="btn btn-secondary btn-sm" title="Re-upload photos that had Drive permission error"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Fix Drive Uploads</button>
-                    <button id="btnOpenRawFolderSettings" class="btn btn-secondary btn-sm" title="Open RAW Clips &amp; Pictures Folder in Windows File Explorer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> RAW Clips Folder</button>
-                    <button id="btnOpenResetQueueModal" class="btn btn-secondary btn-sm drawer-sync-danger-btn admin-only-control" title="Reset Queue Counter"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg> Reset Queue</button>
+                <div class="drawer-sync-actions admin-only-control">
+                    <button id="btnOpenResetQueueModal" class="btn btn-secondary btn-sm drawer-sync-danger-btn" title="Reset Queue Counter"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg> Reset Queue</button>
                 </div>
             </div>
         </div>

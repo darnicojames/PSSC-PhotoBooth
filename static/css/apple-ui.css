@@ -2254,8 +2254,75 @@ input::placeholder {
 
 .drawer-sync-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: 8px;
+}
+
+.drawer-tour-sub {
+    margin: 2px 0 0;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--t3);
+}
+
+.drawer-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 40px;
+    height: 22px;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.drawer-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.drawer-switch-slider {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--r-pill);
+    background: var(--s3);
+    border: 1px solid var(--b2);
+    transition: background 160ms ease, border-color 160ms ease;
+}
+
+.drawer-switch-slider::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    transition: transform 180ms var(--apple-spring);
+}
+
+.drawer-switch input:checked + .drawer-switch-slider {
+    background: var(--g);
+    border-color: var(--g);
+}
+
+.drawer-switch input:checked + .drawer-switch-slider::before {
+    transform: translateX(18px);
+}
+
+.drawer-switch input:focus-visible + .drawer-switch-slider {
+    outline: 2px solid var(--g);
+    outline-offset: 2px;
+}
+
+.drawer-replay-tour-btn {
+    width: 100%;
+    height: 32px;
+    font-size: 11.5px;
+    font-weight: 600;
 }
 
 .drawer-sync-actions .btn {
@@ -3145,36 +3212,11 @@ input::placeholder {
     display: none;
 }
 
-.sidebar.is-collapsed .sidebar-admin-btn,
-.sidebar.is-collapsed .sidebar-tour-btn {
+.sidebar.is-collapsed .sidebar-admin-btn {
     width: 44px;
     height: 38px;
     padding: 0;
     margin: 0 auto;
-}
-
-.sidebar-tour-btn {
-    width: 100%;
-    height: 34px;
-    padding: 0 10px;
-    border-radius: var(--r-md);
-    border: 1px solid var(--bg1);
-    background: var(--gdim);
-    color: var(--g);
-    font-size: 11.5px;
-    font-weight: 700;
-    font-family: var(--font);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: filter 140ms ease, transform 140ms ease;
-}
-
-.sidebar-tour-btn:hover {
-    filter: brightness(1.08);
 }
 
 /* Staff Lock Rules */

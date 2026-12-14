@@ -1,50 +1,75 @@
-/* Interactive spotlight, pulsing focus circle & animated SVG arrow tour for PSSC Technical Staff */
+/* Interactive 14-step spotlight, pulsing focus circle & animated SVG arrow tour for PSSC Technical Staff */
 (() => {
+    const STORAGE_KEY = 'pssc_staff_tour_disabled';
+
+    function resetToBooth(collapseSidebar = false) {
+        if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
+        document.getElementById('navBooth')?.click();
+        const sidebar = document.getElementById('appSidebar');
+        if (collapseSidebar && sidebar && !sidebar.classList.contains('is-collapsed')) {
+            document.getElementById('btnToggleSidebar')?.click();
+        }
+    }
+
     const STEPS = [
         {
             selector: '#viewfinderWrapper',
-            title: 'Check the Live Camera Preview',
-            text: 'Make sure guests are centered inside this frame. The guest display at /guest mirrors this view automatically.',
+            title: 'Live Camera Viewfinder',
+            text: 'Check guest framing and lighting here before starting. The second screen at /guest mirrors this live feed automatically.',
             placement: 'right',
             prepare() {
-                if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
-                document.getElementById('navBooth')?.click();
+                resetToBooth(true);
+            }
+        },
+        {
+            selector: '.ticket-preview-card',
+            title: 'Live Photostrip Preview',
+            text: 'Preview the selected strip design here. As each photo is taken, shots appear live inside the strip preview slots.',
+            placement: 'left',
+            prepare() {
+                resetToBooth(false);
             }
         },
         {
             selector: '#templateCardsGrid',
-            title: 'Choose a Photo Strip Template',
-            text: 'Click any approved template here to load it into the live strip preview before taking photos.',
+            title: 'Choose an Event Template',
+            text: 'Click any approved template (such as Christmas - Red or Christmas - Green) to update both the booth and guest screen.',
             placement: 'left',
             prepare() {
-                if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
-                document.getElementById('navBooth')?.click();
+                resetToBooth(false);
             }
         },
         {
             selector: '.booth-opts',
-            title: 'Set Guest Name & Options',
-            text: 'Enter the guest name and confirm Filter, Layout (1 or 2 Strips), Corners, and countdown Delay.',
+            title: 'Guest Name & Capture Options',
+            text: 'Type the guest name for tracking, then pick Filter, Layout (1 or 2 Strips), Corners, and countdown Delay (3s or 5s).',
             placement: 'top',
             prepare() {
-                if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
-                document.getElementById('navBooth')?.click();
+                resetToBooth(false);
             }
         },
         {
             selector: '#btnStartBooth',
             title: 'Start the Photo Session',
-            text: 'Click Pose & Snap to launch the 3-shot countdown. Voice prompts guide guests, then Print & QR open automatically.',
+            text: 'Click Pose & Snap to launch the 3-shot countdown. Voice prompts guide guests and open the Print & QR window at the end.',
             placement: 'top',
             prepare() {
-                if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
-                document.getElementById('navBooth')?.click();
+                resetToBooth(false);
+            }
+        },
+        {
+            selector: '.topbar-right',
+            title: 'Display, Settings & Queue Bar',
+            text: 'Switch Fullscreen mode, toggle Snowfall, change Light/Dark theme, pull open Settings, or check the current Queue number.',
+            placement: 'bottom',
+            prepare() {
+                resetToBooth(false);
             }
         },
         {
             selector: '.gallery-toolbar',
-            title: 'Track Orders in Gallery',
-            text: 'Filter All, Unpaid, or Not Given orders, click any strip to reprint or check RAW clips, and sync updates to Sheets.',
+            title: 'Session Gallery & Order Tracker',
+            text: 'Filter All, Unpaid, or Not Given orders, click Sync Sheets to refresh statuses, or click any strip card to reprint or check RAW files.',
             placement: 'bottom',
             prepare() {
                 if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
@@ -53,8 +78,8 @@
         },
         {
             selector: '.studio-lib-toolbar',
-            title: 'Inspect Templates Zoomed In',
-            text: 'Switch between Standard and Zoomed previews, or click any template card artwork to inspect it full-size.',
+            title: 'Templates Library & Zoom View',
+            text: 'Switch between Standard and Zoomed card previews, or click any template image below to inspect its artwork full-size.',
             placement: 'bottom',
             prepare() {
                 if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
@@ -62,18 +87,54 @@
             }
         },
         {
-            selector: '#settingsAudioCard',
-            title: 'Adjust Camera, Audio & Music',
-            text: 'Pull out this Settings drawer anytime to switch webcams, balance Voice/Music/SFX volumes, or play event music.',
+            selector: '#settingsCameraCard',
+            title: 'Camera & Microphone Setup',
+            text: 'Pick the active webcam (like Iriun Webcam), click Refresh if reconnecting, toggle Mirror ON/OFF, or select the RAW video mic.',
             placement: 'left',
             prepare() {
                 if (typeof window.openSettingsDrawer === 'function') window.openSettingsDrawer('audio');
             }
         },
         {
+            selector: '#settingsAudioCard',
+            title: 'Sound & Volume Levels',
+            text: 'Adjust Voice Guide, Background Music, and Sound Effects sliders with live Test, Play, Snap, and Beep previews, or click Mute All.',
+            placement: 'left',
+            prepare() {
+                if (typeof window.openSettingsDrawer === 'function') window.openSettingsDrawer('audio');
+            }
+        },
+        {
+            selector: '#settingsTourCard',
+            title: 'Disable Startup Guided Tour',
+            text: 'Switch this toggle off when you no longer need the guided tour on every reload. You can also click Replay Guided Tour anytime.',
+            placement: 'left',
+            prepare() {
+                if (typeof window.openSettingsDrawer === 'function') window.openSettingsDrawer('audio');
+            }
+        },
+        {
+            selector: '#settings-pane-music > .drawer-section',
+            title: 'Background Music & Player',
+            text: 'Search approved event tracks, switch between Songs and Playlists, and control playback, shuffle, repeat, and music volume.',
+            placement: 'left',
+            prepare() {
+                if (typeof window.openSettingsDrawer === 'function') window.openSettingsDrawer('music');
+            }
+        },
+        {
+            selector: '#settings-pane-sync > .drawer-section',
+            title: 'Cloud Sync & Guest Drive QR',
+            text: 'Verify Google Sheets & Drive sync status and share the Google Drive QR code with guests. Private webhook links stay locked for Staff.',
+            placement: 'left',
+            prepare() {
+                if (typeof window.openSettingsDrawer === 'function') window.openSettingsDrawer('sync');
+            }
+        },
+        {
             selector: '.sidebar-staff-footer',
-            title: 'Protected Staff Mode',
-            text: 'Scripts and destructive edits stay locked so nothing breaks mid-event. Ask the PSSC Lead Admin to unlock with the Admin PIN.',
+            title: 'Protected PSSC Staff Mode',
+            text: 'Scripts, queue resets, and deletions stay protected during events. Ask the PSSC Lead Admin to unlock with the Admin PIN if needed.',
             placement: 'right',
             prepare() {
                 if (typeof window.closeSettingsDrawer === 'function') window.closeSettingsDrawer();
@@ -103,6 +164,14 @@
     let currentIdx = 0;
     let isActive = false;
     let settleTimer = null;
+
+    function isAutoTourDisabled() {
+        try {
+            return localStorage.getItem(STORAGE_KEY) === 'true';
+        } catch {
+            return false;
+        }
+    }
 
     function ensureOverlay() {
         if (overlay) return;
@@ -236,7 +305,6 @@
             }
         }
 
-        // Fallback if target spans most of viewport
         if (x === null || y === null) {
             x = Math.min(Math.max(margin, vw - popW - 28), vw - popW - margin);
             y = Math.min(Math.max(margin, vh - popH - 28), vh - popH - margin);
@@ -255,7 +323,6 @@
             cy: y + popH / 2
         };
 
-        // Pick closest anchor points between popover and spotlight target
         let sx, sy, tx, ty, cx1, cy1;
         if (chosenSide === 'right') {
             sx = pr.left;
@@ -292,7 +359,6 @@
         arrowPath.setAttribute('d', d);
         overlay.querySelector('.tour-arrow-glow').setAttribute('d', d);
 
-        // Place pulsing focus circle right where the arrow lands
         beacon.style.left = `${Math.round(tx)}px`;
         beacon.style.top = `${Math.round(ty)}px`;
     }
@@ -302,6 +368,8 @@
         const step = STEPS[currentIdx];
         const target = document.querySelector(step.selector);
         if (!target) return;
+
+        target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
         const rect = target.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return;
@@ -334,7 +402,6 @@
 
         requestAnimationFrame(() => {
             positionCurrentStep();
-            // Re-measure after drawer/sidebar spring transitions settle
             settleTimer = setTimeout(positionCurrentStep, 280);
         });
     }
@@ -357,8 +424,19 @@
     window.stopStaffTour = stopTour;
 
     document.addEventListener('DOMContentLoaded', () => {
-        document.getElementById('btnStartStaffTour')?.addEventListener('click', () => startTour(0));
-        document.getElementById('btnSidebarStaffTour')?.addEventListener('click', () => startTour(0));
+        const autoToggle = document.getElementById('toggleAutoTourOnVisit');
+        if (autoToggle) {
+            autoToggle.checked = !isAutoTourDisabled();
+            autoToggle.addEventListener('change', () => {
+                try {
+                    localStorage.setItem(STORAGE_KEY, String(!autoToggle.checked));
+                } catch {}
+            });
+        }
+
+        document.getElementById('btnReplayTourInSettings')?.addEventListener('click', () => {
+            startTour(0);
+        });
 
         window.addEventListener('resize', () => {
             if (isActive) positionCurrentStep();
@@ -378,5 +456,9 @@
                 goToStep(currentIdx - 1);
             }
         });
+
+        if (!isAutoTourDisabled()) {
+            setTimeout(() => startTour(0), 500);
+        }
     });
 })();
