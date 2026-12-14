@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Send heartbeat every 6 seconds to keep backend launcher alive
     setInterval(() => {
+        if (document.hidden) return;
         fetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
     }, 6000);
 
@@ -1553,6 +1554,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function openGuestScreenTab() {
         try {
+            if (window.pywebview && window.pywebview.api && window.pywebview.api.open_guest_screen) {
+                window.pywebview.api.open_guest_screen();
+                setPopoutActive(true);
+                return true;
+            }
             const win = window.open('/guest', 'PSSC_Guest_Viewfinder');
             if (win && !win.closed) {
                 popoutWindowRef = win;
@@ -1740,9 +1746,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (btnFullscreenViewfinder) {
         btnFullscreenViewfinder.addEventListener('click', () => {
+            if (window.pywebview && window.pywebview.api && window.pywebview.api.toggle_fullscreen) {
+                window.pywebview.api.toggle_fullscreen().then((isFs) => {
+                    btnFullscreenViewfinder.setAttribute('aria-pressed', String(Boolean(isFs)));
+                    btnFullscreenViewfinder.classList.toggle('is-active', Boolean(isFs));
+                    btnFullscreenViewfinder.title = isFs ? 'Exit Fullscreen' : 'Toggle Fullscreen';
+                }).catch(() => {});
+                return;
+            }
             if (!document.fullscreenElement) {
                 if (document.documentElement && document.documentElement.requestFullscreen) {
-                    document.documentElement.requestFullscreen().catch(err => alert("Fullscreen error: " + err.message));
+                    document.documentElement.requestFullscreen().catch(err => showAppToast("Fullscreen unavailable: " + err.message, "error"));
                 }
             } else {
                 document.exitFullscreen().catch(() => {});
@@ -2704,13 +2718,24 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnModalGiven) btnModalGiven.addEventListener('click', () => updateCurrentSessionStatus(undefined, 'Given'));
     if (btnModalNotGiven) btnModalNotGiven.addEventListener('click', () => updateCurrentSessionStatus(undefined, 'Not Given'));
 
+    const qrDataUrlCache = new Map();
     async function fetchQrDataUrl(text) {
-        try {
-            const r = await fetch(`/api/qrcode?data=${encodeURIComponent(text)}`);
-            const d = await r.json();
-            if (d.success && d.qr_data_url) return d.qr_data_url;
-        } catch (_) {}
-        return '';
+        if (!text) return '';
+        if (qrDataUrlCache.has(text)) return qrDataUrlCache.get(text);
+        const pending = (async () => {
+            try {
+                const r = await fetch(`/api/qrcode?data=${encodeURIComponent(text)}`);
+                const d = await r.json();
+                if (d.success && d.qr_data_url) {
+                    qrDataUrlCache.set(text, d.qr_data_url);
+                    return d.qr_data_url;
+                }
+            } catch (_) {}
+            qrDataUrlCache.delete(text);
+            return '';
+        })();
+        qrDataUrlCache.set(text, pending);
+        return pending;
     }
 
     async function refreshResultDriveQr() {
@@ -2797,7 +2822,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (rawViewerModal) {
             rawViewerModal.classList.add('hidden');
             if (rawModalContent) {
-                rawModalContent.querySelectorAll('video').forEach(v => v.pause());
+                rawModalContent.querySelectorAll('video').forEach(v => {
+                    try {
+                        v.pause();
+                        v.removeAttribute('src');
+                        v.load();
+                    } catch (_) {}
+                });
+                rawModalContent.innerHTML = '';
             }
         }
     }
@@ -2943,17 +2975,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
     btnPrintResult.addEventListener('click', () => {
         const copies = currentPrintCopies || 1;
-        const win = window.open('', '_blank');
-        if (!win) {
-            showAppToast('Pop-up blocked. Please allow pop-ups to print strips.', 'error');
+        if (!resultImage || !resultImage.src) return;
+        updateCurrentSessionStatus(undefined, 'Given');
+
+        const existingFrame = document.getElementById('psscPrintIframe');
+        if (existingFrame) existingFrame.remove();
+
+        const iframe = document.createElement('iframe');
+        iframe.id = 'psscPrintIframe';
+        iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+        document.body.appendChild(iframe);
+
+        const doc = iframe.contentWindow?.document;
+        if (!doc) {
+            showAppToast('Could not prepare print preview.', 'error');
             return;
         }
-        updateCurrentSessionStatus(undefined, 'Given');
+
         let pagesHtml = '';
         for (let i = 0; i < copies; i++) {
-            pagesHtml += `<div style="page-break-after:always;display:flex;justify-content:center;align-items:center;height:100vh;width:100vw;margin:0;padding:0;"><img src="${resultImage.src}" style="max-height:98vh;max-width:98vw;object-fit:contain;display:block;"></div>`;
+            pagesHtml += `<div style="page-break-after:always;display:flex;justify-content:center;align-items:center;height:100vh;width:100vw;margin:0;padding:0;"><img src="${escapeHtml(resultImage.src)}" style="max-height:98vh;max-width:98vw;object-fit:contain;display:block;"></div>`;
         }
-        win.document.write(`
+        doc.open();
+        doc.write(`
             <!DOCTYPE html>
             <html>
             <head>
@@ -2966,21 +3010,30 @@ document.addEventListener('DOMContentLoaded', () => {
             <body>${pagesHtml}</body>
             </html>
         `);
-        win.document.close();
-        win.focus();
+        doc.close();
+
         let printed = false;
+        const cleanup = () => setTimeout(() => { try { iframe.remove(); } catch (_) {} }, 1500);
         const triggerPrint = () => {
-            if (printed || win.closed) return;
+            if (printed) return;
             printed = true;
-            win.print();
+            try {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+            } catch (err) {
+                showAppToast('Print error: ' + err.message, 'error');
+            } finally {
+                cleanup();
+            }
         };
-        const firstImg = win.document.querySelector('img');
+
+        const firstImg = doc.querySelector('img');
         if (firstImg && !firstImg.complete) {
             firstImg.addEventListener('load', triggerPrint, { once: true });
             firstImg.addEventListener('error', triggerPrint, { once: true });
             setTimeout(triggerPrint, 1200);
         } else {
-            setTimeout(triggerPrint, 150);
+            setTimeout(triggerPrint, 120);
         }
     });
 
@@ -3355,19 +3408,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const card = document.createElement('div');
             card.className = 'gallery-card';
+            const safeOutputUrl = escapeHtml(s.output_url);
+            const safeDlFilename = escapeHtml(dlFilename);
+            const safeQDisplay = escapeHtml(qDisplay);
+            const safeGuestLabel = escapeHtml(guestLabel);
+            const safeTemplateLabel = escapeHtml(templateLabel);
             card.innerHTML = `
-                <button type="button" class="gallery-img-wrapper" title="View full resolution" aria-label="View session ${qDisplay}">
+                <button type="button" class="gallery-img-wrapper" title="View full resolution" aria-label="View session ${safeQDisplay}">
                     ${hasFile
-                        ? `<img src="${s.output_url}" alt="Photobooth Session" loading="lazy" decoding="async" onerror="this.style.display='none'">`
+                        ? `<img src="${safeOutputUrl}" alt="Photobooth Session" loading="lazy" decoding="async" onerror="this.style.display='none'">`
                         : `<div style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:var(--t3);font-size:11px;padding:8px;text-align:center;">Strip archived</div>`}
-                    <span class="gallery-queue-pill" title="${qDisplay}">#${qNum}</span>
+                    <span class="gallery-queue-pill" title="${safeQDisplay}">#${escapeHtml(qNum)}</span>
                 </button>
                 <div class="gallery-card-info">
                     <div class="gallery-card-head">
-                        <strong class="gallery-card-guest" title="${guestLabel}">${guestLabel}</strong>
-                        <span class="gallery-card-tpl" title="${templateLabel}">${templateLabel}</span>
+                        <strong class="gallery-card-guest" title="${safeGuestLabel}">${safeGuestLabel}</strong>
+                        <span class="gallery-card-tpl" title="${safeTemplateLabel}">${safeTemplateLabel}</span>
                     </div>
-                    <small class="gallery-card-date">${dateStr}</small>
+                    <small class="gallery-card-date">${escapeHtml(dateStr)}</small>
                 </div>
                 <div class="gallery-status-bar">
                     <button type="button" class="badge-status-toggle badge-paid ${isPaid ? 'is-paid' : 'is-unpaid'}" data-id="${s.id}" data-type="paid" title="Click to toggle Payment status and sync to Google Sheets">
@@ -3378,14 +3436,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     </button>
                 </div>
                 <div class="gallery-card-actions">
-                    <a href="${s.output_url}" download="${dlFilename}" class="btn-download-sess local-save-only" title="Download high-res PNG">
+                    <a href="${safeOutputUrl}" download="${safeDlFilename}" class="btn-download-sess local-save-only" title="Download high-res PNG">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                         <span>Download</span>
                     </a>
-                    <button type="button" class="gallery-icon-action badge-raw-link local-save-only" data-queue="${qNum}" title="Open RAW Clips &amp; Photos">
+                    <button type="button" class="gallery-icon-action badge-raw-link local-save-only" data-queue="${escapeHtml(qNum)}" title="Open RAW Clips &amp; Photos">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
                     </button>
-                    ${s.drive_url && s.drive_url !== '-' ? `<a href="${s.drive_url}" target="_blank" rel="noopener noreferrer" class="gallery-icon-action badge-drive-link cloud-save-only" title="Open in Google Drive"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>` : ''}
+                    ${s.drive_url && s.drive_url !== '-' ? `<a href="${escapeHtml(s.drive_url)}" target="_blank" rel="noopener noreferrer" class="gallery-icon-action badge-drive-link cloud-save-only" title="Open in Google Drive"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>` : ''}
                     <button type="button" class="gallery-icon-action btn-del-sess" data-id="${s.id}" title="Delete session">
                         ${SVG_ICONS.trash}
                     </button>
@@ -3432,7 +3490,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         });
                         const rData = await res.json();
                         if (rData.success) {
-                            showAppToast(`✓ ${qDisplay} status updated &amp; synced to Google Sheets!`, 'success');
+                            showAppToast(cloudEnabled ? `✓ ${safeQDisplay} status updated &amp; synced to Google Sheets!` : `✓ ${safeQDisplay} status updated!`, 'success');
                             loadGallery();
                         } else {
                             showAppToast(`⚠ Could not update status: ${rData.error || 'Failed'}`, 'error');
@@ -3529,7 +3587,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     btnRefreshGallery.addEventListener('click', () => {
         loadGallery();
-        syncFromGoogleSheets(false);
+        if (cloudEnabled) {
+            syncFromGoogleSheets(false);
+        }
     });
 
     // --- SPOTIFY BACKGROUND MUSIC CONTROLLER ---
@@ -4871,13 +4931,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function saveSavingOptions(patch) {
         try {
-            await fetch('/api/config', {
+            const res = await fetch('/api/config', {
                 method: 'POST',
                 headers: getAdminHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify(patch)
             });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.success === false) {
+                showAppToast(data.error || 'Could not save saving option.', 'error');
+            }
         } catch (err) {
             console.warn('Could not save saving options:', err);
+            showAppToast('Could not reach server to save setting.', 'error');
         }
     }
 

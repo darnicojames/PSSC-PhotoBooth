@@ -1,5 +1,6 @@
 import os
 import sys
+import functools
 try:
     sys.stdout.reconfigure(encoding='utf-8', write_through=True)
     sys.stderr.reconfigure(encoding='utf-8', write_through=True)
@@ -21,19 +22,56 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageOps, ImageFilter
 import database
 import psd_parser
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-app = Flask(__name__, static_folder=os.path.join(BASE_DIR, 'static'), static_url_path='/static')
-UPLOAD_DIR = os.path.join(BASE_DIR, 'static', 'uploads')
-PREVIEW_DIR = os.path.join(BASE_DIR, 'static', 'previews')
-SESSION_DIR = os.path.join(BASE_DIR, 'static', 'sessions')
-AUDIO_DIR = os.path.join(BASE_DIR, 'audio')
+CREATE_NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+BUNDLE_DIR = database.get_bundle_dir()
+DATA_DIR = database.get_data_dir()
+BASE_DIR = BUNDLE_DIR
+BUNDLE_STATIC_DIR = os.path.join(BUNDLE_DIR, 'static')
+
+app = Flask(__name__, static_folder=BUNDLE_STATIC_DIR, static_url_path='/static')
+UPLOAD_DIR = os.path.join(DATA_DIR, 'static', 'uploads')
+PREVIEW_DIR = os.path.join(DATA_DIR, 'static', 'previews')
+SESSION_DIR = os.path.join(DATA_DIR, 'static', 'sessions')
+AUDIO_DIR = os.path.join(DATA_DIR, 'audio')
+BUNDLED_PREVIEW_DIR = os.path.join(BUNDLE_STATIC_DIR, 'previews')
+BUNDLED_AUDIO_DIR = os.path.join(BUNDLE_DIR, 'audio')
+BUNDLED_MUSIC_LIBRARY_DIR = os.path.join(BUNDLED_AUDIO_DIR, 'music_library')
 def get_default_raw_dir():
     if os.path.exists("D:\\"):
         return r"D:\PSSC-CHRISTMAS-PHOTOBOOTH-EVENT"
     return os.path.join(os.path.expanduser("~"), "Downloads", "PSSC-CHRISTMAS-PHOTOBOOTH-EVENT")
 
 RAW_CLIPS_DIR = os.environ.get("RAW_CLIPS_DIR", get_default_raw_dir())
-FFMPEG_BIN = os.path.join(BASE_DIR, 'bin', 'ffmpeg.exe')
+FFMPEG_BIN = os.path.join(DATA_DIR, 'bin', 'ffmpeg.exe')
+
+def resolve_ffmpeg_bin():
+    for candidate in (
+        os.path.join(DATA_DIR, 'bin', 'ffmpeg.exe'),
+        os.path.join(BUNDLE_DIR, 'bin', 'ffmpeg.exe'),
+        shutil.which('ffmpeg') or ''
+    ):
+        if candidate and os.path.exists(candidate):
+            return candidate
+    try:
+        import imageio_ffmpeg
+        src = imageio_ffmpeg.get_ffmpeg_exe()
+        if src and os.path.exists(src):
+            return src
+    except Exception:
+        pass
+    return None
+
+def resolve_preview_file(filename):
+    if not filename:
+        return None
+    p1 = os.path.join(PREVIEW_DIR, filename)
+    if os.path.exists(p1):
+        return p1
+    p2 = os.path.join(BUNDLED_PREVIEW_DIR, filename)
+    if os.path.exists(p2):
+        return p2
+    return None
 
 def get_session_raw_dir(queue_number, guest_name, session_time=None):
     clean_guest = "".join([c if (c.isalnum() or c in (' ', '_', '-')) else '_' for c in (guest_name or 'Guest')]).strip()
@@ -79,8 +117,9 @@ os.makedirs(SESSION_DIR, exist_ok=True)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 os.makedirs(RAW_CLIPS_DIR, exist_ok=True)
 
-# Initialize Database
+# Initialize & seed Database
 database.init_db()
+database.seed_from_bundle_if_needed(BUNDLE_DIR)
 
 ADMIN_PIN = os.environ.get('PSSC_ADMIN_PIN', '2026')
 
@@ -118,27 +157,36 @@ def verify_admin_pin():
 
 @app.route('/')
 def index():
-    return send_from_directory('static', 'index.html')
+    return send_from_directory(BUNDLE_STATIC_DIR, 'index.html')
 
 @app.route('/favicon.ico')
 def favicon():
-    return send_from_directory(os.path.join('static', 'img'), 'pssc_logo.png')
+    return send_from_directory(os.path.join(BUNDLE_STATIC_DIR, 'img'), 'pssc_logo.png')
 
 @app.route('/css/<path:filename>')
 def serve_css(filename):
-    return send_from_directory(os.path.join('static', 'css'), filename)
+    return send_from_directory(os.path.join(BUNDLE_STATIC_DIR, 'css'), filename)
 
 @app.route('/js/<path:filename>')
 def serve_js(filename):
-    return send_from_directory(os.path.join('static', 'js'), filename)
+    return send_from_directory(os.path.join(BUNDLE_STATIC_DIR, 'js'), filename)
 
 @app.route('/previews/<path:filename>')
 def serve_previews(filename):
-    return send_from_directory(PREVIEW_DIR, filename)
+    if os.path.exists(os.path.join(PREVIEW_DIR, filename)):
+        return send_from_directory(PREVIEW_DIR, filename)
+    if os.path.exists(os.path.join(BUNDLED_PREVIEW_DIR, filename)):
+        return send_from_directory(BUNDLED_PREVIEW_DIR, filename)
+    return jsonify({'error': 'Preview not found'}), 404
 
 @app.route('/uploads/<path:filename>')
 def serve_uploads(filename):
-    return send_from_directory(UPLOAD_DIR, filename)
+    if os.path.exists(os.path.join(UPLOAD_DIR, filename)):
+        return send_from_directory(UPLOAD_DIR, filename)
+    bundled_uploads = os.path.join(BUNDLE_STATIC_DIR, 'uploads')
+    if os.path.exists(os.path.join(bundled_uploads, filename)):
+        return send_from_directory(bundled_uploads, filename)
+    return jsonify({'error': 'Upload not found'}), 404
 
 @app.route('/sessions/<path:filename>')
 def serve_sessions(filename):
@@ -146,7 +194,29 @@ def serve_sessions(filename):
 
 @app.route('/audio/<path:filename>')
 def serve_audio(filename):
-    return send_from_directory(AUDIO_DIR, filename)
+    if filename == 'music.mp3':
+        local_music = os.path.join(AUDIO_DIR, 'music.mp3')
+        if os.path.exists(local_music):
+            return send_from_directory(AUDIO_DIR, 'music.mp3')
+        try:
+            tracks = database.get_all_music_tracks()
+            active = next((t for t in tracks if t.get('is_active')), tracks[0] if tracks else None)
+            if active and active.get('filename'):
+                lib_fn = active['filename']
+                if os.path.exists(os.path.join(MUSIC_LIBRARY_DIR, lib_fn)):
+                    return send_from_directory(MUSIC_LIBRARY_DIR, lib_fn)
+                if os.path.exists(os.path.join(BUNDLED_MUSIC_LIBRARY_DIR, lib_fn)):
+                    return send_from_directory(BUNDLED_MUSIC_LIBRARY_DIR, lib_fn)
+        except Exception:
+            pass
+    if os.path.exists(os.path.join(AUDIO_DIR, filename)):
+        return send_from_directory(AUDIO_DIR, filename)
+    if os.path.exists(os.path.join(BUNDLED_AUDIO_DIR, filename)):
+        return send_from_directory(BUNDLED_AUDIO_DIR, filename)
+    bundled_static_audio = os.path.join(BUNDLE_STATIC_DIR, 'audio')
+    if os.path.exists(os.path.join(bundled_static_audio, filename)):
+        return send_from_directory(bundled_static_audio, filename)
+    return jsonify({'error': 'Audio not found'}), 404
 
 # --- TEMPLATE APIS ---
 
@@ -465,8 +535,8 @@ def composite_session():
     output_filename = f"PSSCBooth_Q{queue_number}_{safe_guest_name}_{time_stamp_filename}.png"
 
     # Load top frame overlay and upscale to master resolution
-    overlay_full_path = os.path.join(PREVIEW_DIR, t['overlay_path'])
-    if os.path.exists(overlay_full_path):
+    overlay_full_path = resolve_preview_file(t.get('overlay_path'))
+    if overlay_full_path and os.path.exists(overlay_full_path):
         overlay = Image.open(overlay_full_path).convert('RGBA')
         if scale_factor > 1.0:
             overlay = overlay.resize((width, height), Image.Resampling.LANCZOS)
@@ -474,12 +544,12 @@ def composite_session():
         overlay = Image.new('RGBA', (width, height), (0, 0, 0, 0))
 
     # Base background image where photos will be composited (preserves full template artwork/strip design)
-    preview_full_path = os.path.join(PREVIEW_DIR, t['preview_path'])
-    if os.path.exists(preview_full_path):
+    preview_full_path = resolve_preview_file(t.get('preview_path'))
+    if preview_full_path and os.path.exists(preview_full_path):
         base_img = Image.open(preview_full_path).convert('RGBA')
         if scale_factor > 1.0:
             base_img = base_img.resize((width, height), Image.Resampling.LANCZOS)
-    elif os.path.exists(overlay_full_path):
+    elif overlay_full_path and os.path.exists(overlay_full_path):
         base_img = overlay.copy()
     else:
         base_img = Image.new('RGBA', (width, height), (245, 245, 250, 255))
@@ -572,9 +642,9 @@ def composite_session():
         double_canvas.paste(final_output, (width, 0), final_output)
         final_output = double_canvas
 
-    # Save output file to SESSION_DIR (Lossless Maximum PNG Quality at 300 DPI!)
+    # Save output file to SESSION_DIR (Fast high-quality PNG at 300 DPI)
     output_filepath = os.path.join(SESSION_DIR, output_filename)
-    final_output.save(output_filepath, 'PNG', optimize=False, dpi=(300, 300))
+    final_output.save(output_filepath, 'PNG', compress_level=1, dpi=(300, 300))
 
     # ── RAW CLIPS & PICTURES FOLDER SAVING ────────────────────────────
     # Save raw individual camera frames and final strip only when Local Autosave is ON
@@ -599,7 +669,7 @@ def composite_session():
                 if save_local:
                     r_bytes = base64.b64decode(r_clean)
                     raw_img = Image.open(BytesIO(r_bytes)).convert('RGBA')
-                    raw_img.save(os.path.join(session_raw_dir, q_raw_name), 'PNG', optimize=False)
+                    raw_img.save(os.path.join(session_raw_dir, q_raw_name), 'PNG', compress_level=1)
                     saved_raw_photo_names.append(q_raw_name)
                 elif save_cloud:
                     in_memory_raw_photos.append({
@@ -613,7 +683,7 @@ def composite_session():
     final_strip_in_raw = f"Queue_{queue_number}_{safe_guest_name}_Final_Strip.png"
     try:
         if save_local:
-            final_output.save(os.path.join(session_raw_dir, final_strip_in_raw), 'PNG', optimize=False, dpi=(300, 300))
+            final_output.save(os.path.join(session_raw_dir, final_strip_in_raw), 'PNG', compress_level=1, dpi=(300, 300))
     except Exception as s_err:
         print("Notice saving final strip to session directory:", s_err)
 
@@ -788,10 +858,11 @@ def save_raw_video():
 
         final_video_path = webm_path
 
-        if os.path.exists(FFMPEG_BIN):
+        ffmpeg_bin = resolve_ffmpeg_bin()
+        if ffmpeg_bin:
             try:
                 cmd = [
-                    FFMPEG_BIN,
+                    ffmpeg_bin,
                     '-y',
                     '-i', webm_path,
                     '-c:v', 'libx264',
@@ -802,7 +873,7 @@ def save_raw_video():
                     '-movflags', '+faststart',
                     mp4_path
                 ]
-                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90)
+                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90, creationflags=CREATE_NO_WINDOW)
                 if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
                     final_video_path = mp4_path
             except Exception as ffmpeg_err:
@@ -1003,28 +1074,31 @@ def get_raw_files(q_num):
         'files': files
     })
 
+@functools.lru_cache(maxsize=64)
+def _build_qr_data_url(url):
+    import qrcode
+    import io
+    qr = qrcode.QRCode(
+        version=1,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=8,
+        border=2
+    )
+    qr.add_data(url)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buffered = io.BytesIO()
+    img.save(buffered, format="PNG")
+    img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
+    return f"data:image/png;base64,{img_str}"
+
 @app.route('/api/qrcode', methods=['GET'])
 def generate_qr():
     url = request.args.get('data', '')
     if not url:
         return jsonify({'error': 'No data provided'}), 400
     try:
-        import qrcode
-        import io
-        import base64
-        qr = qrcode.QRCode(
-            version=1,
-            error_correction=qrcode.constants.ERROR_CORRECT_M,
-            box_size=8,
-            border=2
-        )
-        qr.add_data(url)
-        qr.make(fit=True)
-        img = qr.make_image(fill_color="black", back_color="white")
-        buffered = io.BytesIO()
-        img.save(buffered, format="PNG")
-        img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
-        return jsonify({'success': True, 'qr_data_url': f"data:image/png;base64,{img_str}"})
+        return jsonify({'success': True, 'qr_data_url': _build_qr_data_url(url)})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -1545,7 +1619,7 @@ def repair_drive_uploads():
 
 MUSIC_LIBRARY_DIR = os.path.join(AUDIO_DIR, 'music_library')
 os.makedirs(MUSIC_LIBRARY_DIR, exist_ok=True)
-database.clean_corrupted_tracks(MUSIC_LIBRARY_DIR)
+database.clean_corrupted_tracks(MUSIC_LIBRARY_DIR, fallback_dir=BUNDLED_MUSIC_LIBRARY_DIR)
 
 def clean_orphaned_audio_temp(audio_dir):
     try:
@@ -1577,17 +1651,17 @@ def find_ffmpeg_dir():
     """
     Ensures a valid bin directory exists with ffmpeg.exe for yt-dlp post-processing.
     """
-    tools_dir = os.path.join(BASE_DIR, 'bin')
+    tools_dir = os.path.join(DATA_DIR, 'bin')
     os.makedirs(tools_dir, exist_ok=True)
     ffmpeg_target = os.path.join(tools_dir, 'ffmpeg.exe')
 
     if not os.path.exists(ffmpeg_target):
-        try:
-            import imageio_ffmpeg
-            src = imageio_ffmpeg.get_ffmpeg_exe()
-            shutil.copy2(src, ffmpeg_target)
-        except Exception:
-            pass
+        src = resolve_ffmpeg_bin()
+        if src and os.path.exists(src):
+            try:
+                shutil.copy2(src, ffmpeg_target)
+            except Exception:
+                return os.path.dirname(src)
 
     if os.path.exists(ffmpeg_target):
         return tools_dir
@@ -1628,7 +1702,7 @@ def download_spotify_audio(url_or_query, target_mp3_path, playlist_name=None, se
         try:
             search_target = f"ytsearch1:{url_or_query}" if "http" not in url_or_query else url_or_query
             title_cmd = [sys.executable, "-m", "yt_dlp", "--print", "%(title)s", "--no-warnings", "--no-check-certificates", search_target]
-            res_t = subprocess.run(title_cmd, capture_output=True, text=True, timeout=15)
+            res_t = subprocess.run(title_cmd, capture_output=True, text=True, timeout=15, creationflags=CREATE_NO_WINDOW)
             if res_t.returncode == 0 and res_t.stdout.strip():
                 extracted_title = res_t.stdout.strip().splitlines()[0]
                 if extracted_title and not extracted_title.startswith('[') and not extracted_title.startswith('ERROR'):
@@ -1653,7 +1727,7 @@ def download_spotify_audio(url_or_query, target_mp3_path, playlist_name=None, se
         ]
         if ffmpeg_dir:
             cmd_spotdl.extend(["--ffmpeg-location", ffmpeg_dir])
-        res = subprocess.run(cmd_spotdl, capture_output=True, text=True, timeout=90)
+        res = subprocess.run(cmd_spotdl, capture_output=True, text=True, timeout=90, creationflags=CREATE_NO_WINDOW)
         if os.path.exists(temp_target) and os.path.getsize(temp_target) > 10000:
             success = True
     except Exception as e:
@@ -1706,7 +1780,7 @@ def extract_playlist_info(url, source='youtube'):
             ]
             if shutil.which('node'):
                 cmd.extend(["--js-runtimes", "node"])
-            res = subprocess.run(cmd, capture_output=True, encoding='utf-8', errors='replace', timeout=60)
+            res = subprocess.run(cmd, capture_output=True, encoding='utf-8', errors='replace', timeout=60, creationflags=CREATE_NO_WINDOW)
             if res.returncode == 0 and res.stdout.strip():
                 data = json.loads(res.stdout)
                 playlist_title = data.get('title', 'YouTube Playlist')
@@ -1814,7 +1888,7 @@ def download_youtube_audio(url_or_query, target_mp3_path, playlist_name=None, se
         ]
         if node_bin:
             title_cmd.extend(["--js-runtimes", "node"])
-        res_t = subprocess.run(title_cmd, capture_output=True, encoding='utf-8', errors='replace', timeout=15)
+        res_t = subprocess.run(title_cmd, capture_output=True, encoding='utf-8', errors='replace', timeout=15, creationflags=CREATE_NO_WINDOW)
         if res_t.returncode == 0 and res_t.stdout.strip():
             extracted_title = res_t.stdout.strip().splitlines()[0]
             if extracted_title and not extracted_title.startswith('[') and not extracted_title.startswith('ERROR'):
@@ -1841,7 +1915,7 @@ def download_youtube_audio(url_or_query, target_mp3_path, playlist_name=None, se
         if ffmpeg_dir:
             cmd_ytdlp.extend(["--ffmpeg-location", ffmpeg_dir])
 
-        res_yt = subprocess.run(cmd_ytdlp, capture_output=True, encoding='utf-8', errors='replace', timeout=120)
+        res_yt = subprocess.run(cmd_ytdlp, capture_output=True, encoding='utf-8', errors='replace', timeout=120, creationflags=CREATE_NO_WINDOW)
 
         # Verify output file
         produced_file = None
@@ -1899,7 +1973,7 @@ def log_requests(response):
         response.headers['Expires'] = '0'
         if request.path not in ('/api/heartbeat', '/api/import-progress', '/api/log-action'):
             now_str = time.strftime('%H:%M:%S')
-            print(f"[{now_str}] [API CALL] {request.method} {request.path} » Status {response.status_code}", flush=True)
+            print(f"[{now_str}] [API CALL] {request.method} {request.path} -> Status {response.status_code}", flush=True)
             sys.stdout.flush()
     elif request.path.startswith('/previews/'):
         response.headers['Cache-Control'] = 'public, max-age=86400'
@@ -1911,7 +1985,7 @@ def log_user_action():
     action = data.get('action', 'User Move')
     details = data.get('details', '')
     now_str = time.strftime('%H:%M:%S')
-    detail_str = f" » {details}" if details else ""
+    detail_str = f" -> {details}" if details else ""
     print(f"[{now_str}] [LIVE MOVE] {action}{detail_str}", flush=True)
     sys.stdout.flush()
     return jsonify({'success': True})
@@ -1927,6 +2001,11 @@ def get_import_progress():
 @app.route('/api/youtube-import', methods=['POST'])
 def import_youtube_music():
     try:
+        if getattr(sys, 'frozen', False):
+            return jsonify({
+                'success': False,
+                'error': 'Online YouTube/Spotify import is disabled in the standalone desktop app. Use Local MP3 Upload to add songs offline.'
+            }), 400
         data = request.json or {}
         url = data.get('url', '').strip()
         if not url:
@@ -1975,7 +2054,11 @@ def import_youtube_music():
 def import_spotify_music():
     if request.method == 'GET':
         return jsonify({'success': True, 'message': 'Spotify Importer Endpoint Ready'})
-    
+    if getattr(sys, 'frozen', False):
+        return jsonify({
+            'success': False,
+            'error': 'Online YouTube/Spotify import is disabled in the standalone desktop app. Use Local MP3 Upload to add songs offline.'
+        }), 400
     try:
         data = request.json or {}
         url = data.get('url', '').strip()
@@ -2038,9 +2121,10 @@ def upload_custom_music():
 
         target_path = os.path.join(AUDIO_DIR, 'music.mp3')
         shutil.copy2(lib_path, target_path)
-        static_audio_dir = os.path.join(BASE_DIR, 'static', 'audio')
-        os.makedirs(static_audio_dir, exist_ok=True)
-        shutil.copy2(lib_path, os.path.join(static_audio_dir, 'music.mp3'))
+        if not getattr(sys, 'frozen', False):
+            static_audio_dir = os.path.join(BUNDLE_STATIC_DIR, 'audio')
+            os.makedirs(static_audio_dir, exist_ok=True)
+            shutil.copy2(lib_path, os.path.join(static_audio_dir, 'music.mp3'))
 
         return jsonify({
             'success': True,
@@ -2061,12 +2145,15 @@ def select_music_track(track_id):
     track = database.set_active_music_track(track_id)
     if track:
         source_lib_path = os.path.join(MUSIC_LIBRARY_DIR, track['filename'])
+        if not os.path.exists(source_lib_path):
+            source_lib_path = os.path.join(BUNDLED_MUSIC_LIBRARY_DIR, track['filename'])
         if os.path.exists(source_lib_path):
             target_path = os.path.join(AUDIO_DIR, 'music.mp3')
             shutil.copy2(source_lib_path, target_path)
-            static_audio_dir = os.path.join(BASE_DIR, 'static', 'audio')
-            os.makedirs(static_audio_dir, exist_ok=True)
-            shutil.copy2(source_lib_path, os.path.join(static_audio_dir, 'music.mp3'))
+            if not getattr(sys, 'frozen', False):
+                static_audio_dir = os.path.join(BUNDLE_STATIC_DIR, 'audio')
+                os.makedirs(static_audio_dir, exist_ok=True)
+                shutil.copy2(source_lib_path, os.path.join(static_audio_dir, 'music.mp3'))
         return jsonify({'success': True, 'track': track, 'message': f"Set '{track['title']}' as background music!"})
     return jsonify({'success': False, 'error': 'Track not found'}), 404
 

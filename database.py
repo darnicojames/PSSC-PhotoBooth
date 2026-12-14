@@ -1,9 +1,21 @@
 import sqlite3
 import json
 import os
+import sys
 import time
 
-DB_PATH = os.path.join(os.path.dirname(__file__), 'database', 'photobooth.db')
+def get_bundle_dir():
+    if getattr(sys, 'frozen', False):
+        return getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(sys.executable)))
+    return os.path.dirname(os.path.abspath(__file__))
+
+def get_data_dir():
+    if getattr(sys, 'frozen', False):
+        base = os.environ.get('LOCALAPPDATA') or os.path.expanduser('~')
+        return os.path.join(base, 'PSSC-PhotoBooth')
+    return os.path.dirname(os.path.abspath(__file__))
+
+DB_PATH = os.path.join(get_data_dir(), 'database', 'photobooth.db')
 
 def get_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
@@ -135,7 +147,81 @@ def reset_queue(start_number=1):
     set_config('queue_counter', val)
     return val
 
-def clean_corrupted_tracks(music_library_dir):
+def seed_from_bundle_if_needed(bundle_dir=None):
+    bdir = bundle_dir or get_bundle_dir()
+    seed_path = os.path.join(bdir, 'bundle_seed.json')
+    if not os.path.exists(seed_path):
+        return
+    try:
+        with open(seed_path, 'r', encoding='utf-8') as f:
+            seed = json.load(f)
+    except Exception as e:
+        print("Notice reading bundle_seed.json:", e)
+        return
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Seed default config entries only if missing
+        for k, v in (seed.get('config') or {}).items():
+            cursor.execute('INSERT OR IGNORE INTO config (key, value) VALUES (?, ?)', (str(k), str(v)))
+
+        # Seed templates only if database has no templates yet
+        cursor.execute('SELECT COUNT(*) FROM templates')
+        tpl_count = cursor.fetchone()[0]
+        if tpl_count == 0 and seed.get('templates'):
+            preferred_name = seed.get('selected_template_name', 'Christmas - Red')
+            selected_id = None
+            first_id = None
+            for tpl in seed['templates']:
+                slots_json = json.dumps(tpl.get('slots', []))
+                cursor.execute('''
+                    INSERT INTO templates (name, filename, psd_path, preview_path, overlay_path, width, height, slots_json, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (
+                    tpl.get('name', 'Template'),
+                    tpl.get('filename', ''),
+                    tpl.get('psd_path'),
+                    tpl.get('preview_path', ''),
+                    tpl.get('overlay_path', ''),
+                    int(tpl.get('width', 1240)),
+                    int(tpl.get('height', 3535)),
+                    slots_json,
+                    float(tpl.get('created_at') or time.time())
+                ))
+                rid = cursor.lastrowid
+                if first_id is None:
+                    first_id = rid
+                if tpl.get('name') == preferred_name:
+                    selected_id = rid
+            chosen = selected_id or first_id
+            if chosen is not None:
+                cursor.execute('INSERT OR IGNORE INTO config (key, value) VALUES (?, ?)', ('selected_template_id', str(chosen)))
+
+        # Seed music library only if database has no tracks yet
+        cursor.execute('SELECT COUNT(*) FROM music_library')
+        music_count = cursor.fetchone()[0]
+        if music_count == 0 and seed.get('music_library'):
+            tracks = seed['music_library']
+            has_active = any(t.get('is_active') for t in tracks)
+            for idx, tr in enumerate(tracks):
+                is_act = 1 if (tr.get('is_active') or (not has_active and idx == 0)) else 0
+                cursor.execute('''
+                    INSERT INTO music_library (title, filename, source_url, source, playlist_name, is_active, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                ''', (
+                    tr.get('title', 'Christmas Track'),
+                    tr.get('filename', ''),
+                    tr.get('source_url', 'Bundled'),
+                    tr.get('source', 'custom'),
+                    tr.get('playlist_name'),
+                    is_act,
+                    float(tr.get('created_at') or time.time())
+                ))
+
+        conn.commit()
+
+def clean_corrupted_tracks(music_library_dir, fallback_dir=None):
     try:
         with get_db() as conn:
             cursor = conn.cursor()
@@ -145,7 +231,10 @@ def clean_corrupted_tracks(music_library_dir):
                 track_id = r['id']
                 fn = r['filename']
                 fp = os.path.join(music_library_dir, fn)
-                if not os.path.exists(fp) or os.path.getsize(fp) < 10000:
+                fb = os.path.join(fallback_dir, fn) if fallback_dir else None
+                valid_local = os.path.exists(fp) and os.path.getsize(fp) >= 10000
+                valid_fallback = bool(fb and os.path.exists(fb) and os.path.getsize(fb) >= 10000)
+                if not valid_local and not valid_fallback:
                     cursor.execute('DELETE FROM music_library WHERE id = ?', (track_id,))
                     if os.path.exists(fp):
                         try: os.remove(fp)

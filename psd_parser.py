@@ -128,16 +128,21 @@ def parse_psd_file(psd_path, upload_dir, preview_dir):
         if b > 120 and r > 80 and g < 90: return True
         return False
 
+    px = overlay.load()
     for s in slots:
         sx, sy, sw, sh = s['x'], s['y'], s['w'], s['h']
         margin = 6
-        for y in range(sy + margin, min(height, sy + sh - margin)):
-            for x in range(sx + margin, min(width, sx + sw - margin)):
-                r, g, b, a = overlay.getpixel((x, y))
+        y_start = max(0, sy + margin)
+        y_end = min(height, sy + sh - margin)
+        x_start = max(0, sx + margin)
+        x_end = min(width, sx + sw - margin)
+        for y in range(y_start, y_end):
+            for x in range(x_start, x_end):
+                r, g, b, a = px[x, y]
                 if a > 0:
                     is_gold = (r > 140 and g > 100 and b < 110 and r >= g - 25)
                     if not is_gold or is_placeholder_color(r, g, b):
-                        overlay.putpixel((x, y), (0, 0, 0, 0))
+                        px[x, y] = (0, 0, 0, 0)
 
     overlay.save(overlay_path, 'PNG')
 
