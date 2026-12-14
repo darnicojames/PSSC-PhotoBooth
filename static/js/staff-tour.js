@@ -134,8 +134,8 @@
         },
         {
             selector: '#settings-pane-sync > .drawer-section',
-            title: 'Cloud Sync & Guest Drive QR',
-            text: 'Verify Google Sheets & Drive sync status and share the Google Drive QR code with guests. Private webhook links stay locked for Staff.',
+            title: 'Saving Options & Cloud Sync',
+            text: 'Toggle Local autosave or Cloud saving (Google Sheets & Drive) here. Guests can scan the matching QR code on both screens. Private webhook links stay locked for Staff.',
             placement: 'left',
             prepare() {
                 if (typeof window.openSettingsDrawer === 'function') window.openSettingsDrawer('sync');

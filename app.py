@@ -91,6 +91,23 @@ def is_admin_request():
 def admin_required_response():
     return jsonify({'success': False, 'error': 'Admin PIN required'}), 403
 
+DEFAULT_DRIVE_FOLDER_ID = "1hj7zImiRqLTjNGvHfk5N4EL5bkhk4Yvv"
+
+def get_bool_config(key, default=True):
+    raw = (database.get_config(key, '') or '').strip().lower()
+    if raw == '':
+        return default
+    return raw in ('1', 'true', 'yes', 'on')
+
+def autosave_enabled():
+    return get_bool_config('autosave_enabled', True)
+
+def cloud_enabled():
+    return get_bool_config('cloud_enabled', True)
+
+def autosave_disabled_response():
+    return jsonify({'success': False, 'error': 'Local autosave is turned off in Settings.'}), 403
+
 @app.route('/api/admin/verify', methods=['POST'])
 def verify_admin_pin():
     data = request.json or {}
@@ -560,31 +577,43 @@ def composite_session():
     final_output.save(output_filepath, 'PNG', optimize=False, dpi=(300, 300))
 
     # ── RAW CLIPS & PICTURES FOLDER SAVING ────────────────────────────
-    session_raw_dir, session_folder_name, safe_guest_name = get_session_raw_dir(queue_number, safe_guest_name, now)
+    # Save raw individual camera frames and final strip only when Local Autosave is ON
+    save_local = autosave_enabled()
+    save_cloud = cloud_enabled()
+    date_time_str = now.strftime('%Y-%m-%d %H-%M-%S')
+    session_folder_name = f"Queue #{queue_number} - {safe_guest_name} - {date_time_str}"
+    if save_local:
+        session_raw_dir, session_folder_name, safe_guest_name = get_session_raw_dir(queue_number, safe_guest_name, now)
+    else:
+        session_raw_dir = ''
 
-    # 1. Save raw individual camera frames (unfiltered/uncropped full-quality)
-    photos_to_save_raw = raw_photos_b64 if (raw_photos_b64 and len(raw_photos_b64) > 0) else photos_b64
+    # 1. Save raw individual camera frames locally when Local Autosave is ON, or stage in-memory for Cloud upload
+    raw_source = raw_photos_b64 if (raw_photos_b64 and len(raw_photos_b64) > 0) else photos_b64
     saved_raw_photo_names = []
-    for r_idx, r_b64 in enumerate(photos_to_save_raw):
-        try:
-            if ',' in r_b64:
-                r_clean = r_b64.split(',')[1]
-            else:
-                r_clean = r_b64
-            r_bytes = base64.b64decode(r_clean)
-            raw_img = Image.open(BytesIO(r_bytes)).convert('RGBA')
-
-            # Save in dedicated session folder
-            q_raw_name = f"Queue_{queue_number}_{safe_guest_name}_Photo_{r_idx + 1}_RAW.png"
-            raw_img.save(os.path.join(session_raw_dir, q_raw_name), 'PNG', optimize=False)
-            saved_raw_photo_names.append(q_raw_name)
-        except Exception as r_err:
-            print(f"Notice saving raw photo {r_idx + 1}:", r_err)
+    in_memory_raw_photos = []
+    if save_local or save_cloud:
+        for r_idx, r_b64 in enumerate(raw_source):
+            try:
+                r_clean = r_b64.split(',')[1] if ',' in r_b64 else r_b64
+                q_raw_name = f"Queue_{queue_number}_{safe_guest_name}_Photo_{r_idx + 1}_RAW.png"
+                if save_local:
+                    r_bytes = base64.b64decode(r_clean)
+                    raw_img = Image.open(BytesIO(r_bytes)).convert('RGBA')
+                    raw_img.save(os.path.join(session_raw_dir, q_raw_name), 'PNG', optimize=False)
+                    saved_raw_photo_names.append(q_raw_name)
+                elif save_cloud:
+                    in_memory_raw_photos.append({
+                        'filename': q_raw_name,
+                        'image_base64': r_clean
+                    })
+            except Exception as r_err:
+                print(f"Notice saving raw photo {r_idx + 1}:", r_err)
 
     # 2. Save final composited photobooth strip in dedicated session folder
     final_strip_in_raw = f"Queue_{queue_number}_{safe_guest_name}_Final_Strip.png"
     try:
-        final_output.save(os.path.join(session_raw_dir, final_strip_in_raw), 'PNG', optimize=False, dpi=(300, 300))
+        if save_local:
+            final_output.save(os.path.join(session_raw_dir, final_strip_in_raw), 'PNG', optimize=False, dpi=(300, 300))
     except Exception as s_err:
         print("Notice saving final strip to session directory:", s_err)
 
@@ -601,7 +630,7 @@ def composite_session():
     )
 
     # Asynchronous Google Apps Script Spreadsheet & Drive Sync
-    def send_spreadsheet_log(date_fmt, name, q_num, photo_cnt, fname, paid_st, given_st, s_id, out_fp, sess_dir, sess_folder_nm, raw_filenames):
+    def send_spreadsheet_log(date_fmt, name, q_num, photo_cnt, fname, paid_st, given_st, s_id, out_fp, sess_dir, sess_folder_nm, raw_filenames, mem_raw_photos):
         import urllib.request, json, ssl, base64
         try:
             target_url = database.get_config('google_sheets_url', '').strip()
@@ -617,21 +646,22 @@ def composite_session():
                 except Exception as b64_err:
                     print("Error reading session photo for Drive upload:", b64_err)
 
-            # Read RAW photos into base64 payload array
-            raw_photos_payload = []
-            for r_fn in raw_filenames:
-                r_fp = os.path.join(sess_dir, r_fn)
-                if os.path.exists(r_fp):
-                    try:
-                        with open(r_fp, 'rb') as rf:
-                            raw_photos_payload.append({
-                                'filename': r_fn,
-                                'image_base64': base64.b64encode(rf.read()).decode('utf-8')
-                            })
-                    except Exception as r_read_err:
-                        print(f"Notice reading {r_fn} for Drive payload:", r_read_err)
+            # Read RAW photos from disk or use in-memory payload
+            raw_photos_payload = list(mem_raw_photos or [])
+            if not raw_photos_payload and sess_dir:
+                for r_fn in raw_filenames:
+                    r_fp = os.path.join(sess_dir, r_fn)
+                    if os.path.exists(r_fp):
+                        try:
+                            with open(r_fp, 'rb') as rf:
+                                raw_photos_payload.append({
+                                    'filename': r_fn,
+                                    'image_base64': base64.b64encode(rf.read()).decode('utf-8')
+                                })
+                        except Exception as r_read_err:
+                            print(f"Notice reading {r_fn} for Drive payload:", r_read_err)
 
-            drive_folder_id = "1RVezpDehiH95Be-shltRgJhUAZsuNcrk"
+            drive_folder_id = DEFAULT_DRIVE_FOLDER_ID
             raw_drive_url = database.get_config('google_drive_url', '').strip()
             if '/folders/' in raw_drive_url:
                 parts = raw_drive_url.split('/folders/')[-1].split('?')[0].split('#')[0].strip('/')
@@ -673,23 +703,25 @@ def composite_session():
             print("Google Live Sync Notice:", err)
 
     import threading
-    threading.Thread(
-        target=send_spreadsheet_log,
-        args=(
-            date_str_formatted,
-            safe_guest_name,
-            queue_number,
-            len(photos_b64),
-            output_filename,
-            paid_status,
-            given_status,
-            session_id,
-            output_filepath,
-            session_raw_dir,
-            session_folder_name,
-            saved_raw_photo_names
-        )
-    ).start()
+    if save_cloud:
+        threading.Thread(
+            target=send_spreadsheet_log,
+            args=(
+                date_str_formatted,
+                safe_guest_name,
+                queue_number,
+                len(photos_b64),
+                output_filename,
+                paid_status,
+                given_status,
+                session_id,
+                output_filepath,
+                session_raw_dir,
+                session_folder_name,
+                saved_raw_photo_names,
+                in_memory_raw_photos
+            )
+        ).start()
 
     return jsonify({
         'success': True,
@@ -704,11 +736,19 @@ def composite_session():
         'output_url': f"/sessions/{output_filename}",
         'filename': output_filename,
         'raw_folder': session_raw_dir,
-        'session_folder_name': session_folder_name
+        'session_folder_name': session_folder_name,
+        'autosave_enabled': save_local,
+        'cloud_enabled': save_cloud
     })
 
 @app.route('/api/session/save-raw-video', methods=['POST'])
 def save_raw_video():
+    save_local = autosave_enabled()
+    save_cloud = cloud_enabled()
+    if not save_local and not save_cloud:
+        return jsonify({'success': True, 'skipped': True, 'message': 'Local autosave and cloud saving are off; video not stored.'})
+    import tempfile
+    temp_dir_to_clean = None
     try:
         if 'video' not in request.files:
             return jsonify({'success': False, 'error': 'No video file provided'}), 400
@@ -726,9 +766,16 @@ def save_raw_video():
         except Exception:
             q_num_int = 1
 
-        session_raw_dir, session_folder_name, safe_guest_name = find_or_create_session_raw_dir(
-            q_num_int, guest_name, session_folder_name=session_folder_name_param
-        )
+        if save_local:
+            session_raw_dir, session_folder_name, safe_guest_name = find_or_create_session_raw_dir(
+                q_num_int, guest_name, session_folder_name=session_folder_name_param
+            )
+        else:
+            temp_dir_to_clean = tempfile.mkdtemp(prefix='pssc_vid_')
+            session_raw_dir = temp_dir_to_clean
+            clean_guest = "".join([c if (c.isalnum() or c in (' ', '_', '-')) else '_' for c in guest_name]).strip()
+            safe_guest_name = " ".join(clean_guest.split()) or 'Guest'
+            session_folder_name = session_folder_name_param or f"Queue #{q_num_int} - {safe_guest_name} - {datetime.datetime.now().strftime('%Y-%m-%d %H-%M-%S')}"
 
         webm_filename = f"Queue_{q_num_int}_{safe_guest_name}_Live_Recording.webm"
         webm_path = os.path.join(session_raw_dir, webm_filename)
@@ -761,14 +808,15 @@ def save_raw_video():
             except Exception as ffmpeg_err:
                 print("FFmpeg transcoding notice:", ffmpeg_err)
 
-        # Update database with video path
-        try:
-            database.update_session_video_by_queue(q_num_int, final_video_path)
-        except Exception as db_err:
-            print("DB update video notice:", db_err)
+        # Update database with video path only if saved locally
+        if save_local:
+            try:
+                database.update_session_video_by_queue(q_num_int, final_video_path)
+            except Exception as db_err:
+                print("DB update video notice:", db_err)
 
         # Asynchronously upload RAW video (preferred MP4) to the dedicated Google Drive session folder
-        def upload_video_to_google_drive(v_path, sess_folder_name, q_num, g_name):
+        def upload_video_to_google_drive(v_path, sess_folder_name, q_num, g_name, cleanup_dir=None):
             try:
                 target_url = database.get_config('google_sheets_url', '').strip()
                 if not target_url or not target_url.startswith('http') or 'docs.google.com/spreadsheets' in target_url:
@@ -790,7 +838,7 @@ def save_raw_video():
                 with open(target_v_path, 'rb') as vf:
                     v_b64 = base64.b64encode(vf.read()).decode('utf-8')
 
-                drive_folder_id = "1RVezpDehiH95Be-shltRgJhUAZsuNcrk"
+                drive_folder_id = DEFAULT_DRIVE_FOLDER_ID
                 raw_drive_url = database.get_config('google_drive_url', '').strip()
                 if '/folders/' in raw_drive_url:
                     parts = raw_drive_url.split('/folders/')[-1].split('?')[0].split('#')[0].strip('/')
@@ -820,20 +868,31 @@ def save_raw_video():
                     print(f"Google Drive Video Upload for Queue #{q_num} response:", resp_text)
             except Exception as v_up_err:
                 print(f"Google Drive Video Upload for Queue #{q_num} notice:", v_up_err)
+            finally:
+                if cleanup_dir and os.path.exists(cleanup_dir):
+                    shutil.rmtree(cleanup_dir, ignore_errors=True)
 
         import threading
-        threading.Thread(target=upload_video_to_google_drive, args=(final_video_path, session_folder_name, q_num_int, safe_guest_name)).start()
+        if save_cloud:
+            threading.Thread(
+                target=upload_video_to_google_drive,
+                args=(final_video_path, session_folder_name, q_num_int, safe_guest_name, temp_dir_to_clean)
+            ).start()
+            temp_dir_to_clean = None
 
         return jsonify({
             'success': True,
             'queue_number': q_num_int,
-            'video_path': final_video_path,
-            'folder': session_raw_dir,
+            'video_path': final_video_path if save_local else '',
+            'folder': session_raw_dir if save_local else '',
             'session_folder_name': session_folder_name
         })
     except Exception as e:
         print("Error saving raw video:", e)
         return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        if temp_dir_to_clean and os.path.exists(temp_dir_to_clean):
+            shutil.rmtree(temp_dir_to_clean, ignore_errors=True)
 
 def launch_windows_explorer(target_path):
     target = os.path.normpath(target_path)
@@ -856,6 +915,8 @@ def launch_windows_explorer(target_path):
 
 @app.route('/api/open-raw-folder', methods=['POST'])
 def open_raw_folder():
+    if not autosave_enabled():
+        return autosave_disabled_response()
     target = os.path.normpath(RAW_CLIPS_DIR)
     data = request.json or {}
     q_num = data.get('queue_number')
@@ -879,6 +940,8 @@ def open_raw_folder():
 
 @app.route('/api/raw-content/<path:subpath>')
 def serve_raw_content(subpath):
+    if not autosave_enabled():
+        return autosave_disabled_response()
     safe_path = os.path.normpath(os.path.join(RAW_CLIPS_DIR, subpath))
     if not safe_path.startswith(os.path.normpath(RAW_CLIPS_DIR)):
         return jsonify({'error': 'Access denied'}), 403
@@ -888,6 +951,9 @@ def serve_raw_content(subpath):
 
 @app.route('/api/raw-files/<int:q_num>', methods=['GET'])
 def get_raw_files(q_num):
+    if not autosave_enabled():
+        return autosave_disabled_response()
+    from urllib.parse import quote
     folder_target = None
     folder_name = ""
     q_str = str(q_num)
@@ -911,7 +977,7 @@ def get_raw_files(q_num):
                     'name': f,
                     'type': ftype,
                     'size': sz_str,
-                    'url': f"/api/raw-content/{folder_name}/{f}"
+                    'url': f"/api/raw-content/{quote(folder_name, safe='')}/{quote(f, safe='')}"
                 })
     else:
         # Search root directory for matching files
@@ -927,7 +993,7 @@ def get_raw_files(q_num):
                         'name': f,
                         'type': ftype,
                         'size': sz_str,
-                        'url': f"/api/raw-content/{f}"
+                        'url': f"/api/raw-content/{quote(f, safe='')}"
                     })
 
     return jsonify({
@@ -996,6 +1062,9 @@ def get_system_config():
         'success': True,
         'google_sheets_url': sheets_url if admin else '',
         'google_drive_url': drive_url if admin else '',
+        'drive_link': drive_url,
+        'autosave_enabled': autosave_enabled(),
+        'cloud_enabled': cloud_enabled(),
         'sheets_configured': bool(sheets_url and sheets_url.strip()),
         'drive_configured': bool(drive_url and drive_url.strip()),
         'drive_qr_url': '/static/img/drive_qr.png',
@@ -1021,6 +1090,9 @@ def save_system_config():
             database.set_config('selected_template_id', str(int(data['selected_template_id'])))
         except (ValueError, TypeError):
             pass
+    for flag_key in ('autosave_enabled', 'cloud_enabled'):
+        if flag_key in data:
+            database.set_config(flag_key, '1' if data[flag_key] else '0')
     if 'volume_voice' in data:
         try:
             database.set_config('volume_voice', str(float(data['volume_voice'])))
@@ -1062,8 +1134,8 @@ def reset_queue_endpoint():
 
     actual_num = database.reset_queue(start_number)
 
-    sheets_url = database.get_config('google_sheets_url', '').strip()
-    drive_url = database.get_config('google_drive_url', '').strip()
+    sheets_url = database.get_config('google_sheets_url', '').strip() if cloud_enabled() else ''
+    drive_url = database.get_config('google_drive_url', '').strip() if cloud_enabled() else ''
 
     sheets_synced = False
     sheets_message = "Skipped (no Google Sheets URL configured)"
@@ -1178,6 +1250,8 @@ def update_session_status_api(session_id):
 
     # Asynchronously notify Google Sheets Web App of the status update
     def send_status_update(q_num, paid_val, given_val):
+        if not cloud_enabled():
+            return
         target_url = database.get_config('google_sheets_url', '').strip()
         if not target_url or not target_url.startswith('http') or 'script.google.com' not in target_url:
             return
@@ -1211,6 +1285,8 @@ def update_session_status_api(session_id):
 @app.route('/api/cloud/sync-from-sheets', methods=['GET', 'POST'])
 def sync_from_sheets():
     silent = request.args.get('silent') in ('1', 'true', 'yes')
+    if not cloud_enabled():
+        return jsonify({'success': False, 'skipped': True, 'error': 'Cloud saving is turned off in Settings.'}), (200 if silent else 400)
     target_url = database.get_config('google_sheets_url', '').strip()
     if not target_url or not target_url.startswith('http') or 'script.google.com' not in target_url:
         err_payload = {
@@ -1293,7 +1369,7 @@ def test_cloud_sync():
         date_fmt = now.strftime('%d/%m/%Y %H:%M:%S')
         next_q = database.get_next_queue_number()
 
-        drive_folder_id = "1RVezpDehiH95Be-shltRgJhUAZsuNcrk"
+        drive_folder_id = DEFAULT_DRIVE_FOLDER_ID
         if '/folders/' in drive_url:
             parts = drive_url.split('/folders/')[-1].split('?')[0].split('#')[0].strip('/')
             if parts:
@@ -1374,7 +1450,7 @@ def repair_drive_uploads():
         if not target_url or not target_url.startswith('http') or 'script.google.com' not in target_url:
             return jsonify({'success': False, 'error': 'Google Sheets Web App URL is not configured.'}), 400
 
-        drive_folder_id = "1RVezpDehiH95Be-shltRgJhUAZsuNcrk"
+        drive_folder_id = DEFAULT_DRIVE_FOLDER_ID
         raw_drive_url = database.get_config('google_drive_url', '').strip()
         if '/folders/' in raw_drive_url:
             parts = raw_drive_url.split('/folders/')[-1].split('?')[0].split('#')[0].strip('/')

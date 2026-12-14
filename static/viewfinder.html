@@ -156,7 +156,7 @@
                 <!-- Right: Dual QR Code Deck & Download Options -->
                 <div class="guest-qr-deck">
                     <!-- Card 1: Direct Smartphone Download -->
-                    <div class="guest-deck-card">
+                    <div class="guest-deck-card" id="guestLocalCard">
                         <div class="guest-card-top">
                             <div class="guest-card-title-group">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--g, #00e676)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
@@ -179,7 +179,7 @@
                     </div>
 
                     <!-- Card 2: Google Drive Cloud Album -->
-                    <div class="guest-deck-card">
+                    <div class="guest-deck-card" id="guestDriveCard">
                         <div class="guest-card-top">
                             <div class="guest-card-title-group">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64b5f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
@@ -192,8 +192,8 @@
                                 <img id="guestDriveQrImg" src="/static/img/drive_qr.png" alt="Google Drive QR" class="guest-qr-img">
                             </div>
                             <div class="guest-qr-desc">
-                                <p>Scan or click to open the official event Google Drive folder containing all photobooth captures.</p>
-                                <a id="btnGuestDriveLink" href="https://drive.google.com/drive/folders/1RVezpDehiH95Be-shltRgJhUAZsuNcrk" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="display:inline-flex;align-items:center;gap:6px;width:fit-content;">
+                                <p>Scan to open the Google Drive folder with your strip, photos and clips.</p>
+                                <a id="btnGuestDriveLink" href="https://drive.google.com/drive/folders/1hj7zImiRqLTjNGvHfk5N4EL5bkhk4Yvv" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="display:inline-flex;align-items:center;gap:6px;width:fit-content;">
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                                     Open Google Drive
                                 </a>
@@ -309,6 +309,9 @@
         let activeTemplateObj = null;
         let hasCustomTicketRender = false;
         let cachedGoogleDriveUrl = '';
+        let cachedAutosaveEnabled = true;
+        let cachedCloudEnabled = true;
+        let guestLastOutputUrl = '';
         let guestCapturedShots = [];
         let guestRtcPeer = null;
 
@@ -316,8 +319,12 @@
             try {
                 const res = await fetch('/api/config');
                 const data = await res.json();
-                if (data.success && data.google_drive_url) {
-                    cachedGoogleDriveUrl = data.google_drive_url;
+                if (data.success) {
+                    if (data.drive_link || data.google_drive_url) {
+                        cachedGoogleDriveUrl = data.drive_link || data.google_drive_url;
+                    }
+                    cachedAutosaveEnabled = data.autosave_enabled !== false;
+                    cachedCloudEnabled = data.cloud_enabled !== false;
                 }
             } catch (e) {}
         }
@@ -335,8 +342,18 @@
             return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(text)}`;
         }
 
-        async function showGuestCompleteModal(outputUrl, queueDisplay, filename, googleDriveUrl) {
+        async function showGuestCompleteModal(outputUrl, queueDisplay, filename, googleDriveUrl, flags = {}) {
             if (!guestCompleteModal) return;
+
+            if (typeof flags.autosaveEnabled === 'boolean') cachedAutosaveEnabled = flags.autosaveEnabled;
+            if (typeof flags.cloudEnabled === 'boolean') cachedCloudEnabled = flags.cloudEnabled;
+            const showLocal = flags.autosaveEnabled !== undefined ? flags.autosaveEnabled : cachedAutosaveEnabled;
+            const showCloud = flags.cloudEnabled !== undefined ? flags.cloudEnabled : cachedCloudEnabled;
+            guestLastOutputUrl = outputUrl || guestLastOutputUrl;
+            const localCard = document.getElementById('guestLocalCard');
+            const driveCard = document.getElementById('guestDriveCard');
+            if (localCard) localCard.classList.toggle('hidden', !showLocal);
+            if (driveCard) driveCard.classList.toggle('hidden', !showCloud);
 
             const queueText = queueDisplay || 'Queue #1';
             if (guestModalQueueBadge) guestModalQueueBadge.textContent = queueText;
@@ -353,18 +370,19 @@
 
             // 1. Phone QR: Direct image download link
             const fullPhoneUrl = window.location.origin + outputUrl;
-            if (guestPhoneQrImg && outputUrl) {
+            if (guestPhoneQrImg && outputUrl && showLocal) {
                 const phoneQrSrc = await generateQrDataUrl(fullPhoneUrl);
                 if (phoneQrSrc) guestPhoneQrImg.src = phoneQrSrc;
             }
 
             // 2. Drive QR: Google Drive Album link
-            const targetDriveUrl = googleDriveUrl || cachedGoogleDriveUrl || 'https://drive.google.com/drive/folders/1RVezpDehiH95Be-shltRgJhUAZsuNcrk';
+            const targetDriveUrl = googleDriveUrl || cachedGoogleDriveUrl || '';
             if (btnGuestDriveLink) {
-                btnGuestDriveLink.href = targetDriveUrl;
+                btnGuestDriveLink.href = targetDriveUrl || '#';
             }
-            if (guestDriveQrImg) {
-                guestDriveQrImg.src = '/static/img/drive_qr.png';
+            if (guestDriveQrImg && targetDriveUrl && showCloud) {
+                const driveQrSrc = await generateQrDataUrl(targetDriveUrl);
+                if (driveQrSrc) guestDriveQrImg.src = driveQrSrc;
             }
 
             guestCompleteModal.classList.remove('hidden');
@@ -956,7 +974,33 @@
                     break;
 
                 case 'SESSION_COMPLETE':
-                    showGuestCompleteModal(data.outputUrl, data.queueDisplay, data.filename, data.googleDriveUrl);
+                    showGuestCompleteModal(data.outputUrl, data.queueDisplay, data.filename, data.googleDriveUrl, { autosaveEnabled: data.autosaveEnabled, cloudEnabled: data.cloudEnabled });
+                    break;
+
+                case 'SAVING_CONFIG_CHANGE':
+                    if (typeof data.autosaveEnabled === 'boolean') cachedAutosaveEnabled = data.autosaveEnabled;
+                    if (typeof data.cloudEnabled === 'boolean') cachedCloudEnabled = data.cloudEnabled;
+                    if (data.googleDriveUrl) cachedGoogleDriveUrl = data.googleDriveUrl;
+                    {
+                        const localCard = document.getElementById('guestLocalCard');
+                        const driveCard = document.getElementById('guestDriveCard');
+                        if (localCard) localCard.classList.toggle('hidden', !cachedAutosaveEnabled);
+                        if (driveCard) driveCard.classList.toggle('hidden', !cachedCloudEnabled);
+                        if (cachedGoogleDriveUrl && btnGuestDriveLink) btnGuestDriveLink.href = cachedGoogleDriveUrl;
+                        if (guestCompleteModal && !guestCompleteModal.classList.contains('hidden')) {
+                            if (cachedCloudEnabled && guestDriveQrImg && cachedGoogleDriveUrl) {
+                                generateQrDataUrl(cachedGoogleDriveUrl).then(src => {
+                                    if (src) guestDriveQrImg.src = src;
+                                });
+                            }
+                            if (cachedAutosaveEnabled && guestPhoneQrImg && guestLastOutputUrl) {
+                                const fullPhoneUrl = window.location.origin + guestLastOutputUrl;
+                                generateQrDataUrl(fullPhoneUrl).then(src => {
+                                    if (src) guestPhoneQrImg.src = src;
+                                });
+                            }
+                        }
+                    }
                     break;
 
                 case 'QUEUE_UPDATED':

@@ -348,11 +348,11 @@
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
                                     <span>Refresh</span>
                                 </button>
-                                <button id="btnSyncSheets" class="icon-btn" title="Sync latest payment &amp; handover statuses from Google Sheets">
+                                <button id="btnSyncSheets" class="icon-btn cloud-save-only" title="Sync latest payment &amp; handover statuses from Google Sheets">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
                                     <span>Sync Sheets</span>
                                 </button>
-                                <button id="btnRepairDriveGallery" class="icon-btn" title="Fix and re-upload photos that had Drive permission errors">
+                                <button id="btnRepairDriveGallery" class="icon-btn cloud-save-only" title="Fix and re-upload photos that had Drive permission errors">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                                     <span>Fix Drive</span>
                                 </button>
@@ -650,6 +650,32 @@
 
             <!-- PANE 3: CLOUD & SYNC -->
             <div id="settings-pane-sync" class="settings-drawer-pane">
+                <div class="drawer-section" id="settingsSavingCard">
+                    <div class="drawer-section-head">
+                        <span class="drawer-section-title">Saving Options</span>
+                    </div>
+                    <div class="saving-option-row">
+                        <div class="saving-option-copy">
+                            <span class="saving-option-name">Local autosave</span>
+                            <span class="saving-option-sub">Keeps photos, strips and raw video clips on this computer. Turn off to hide downloads and the file manager.</span>
+                        </div>
+                        <label class="drawer-switch" title="Save photos, videos and raw clips on this computer">
+                            <input type="checkbox" id="toggleLocalAutosave" checked aria-label="Local autosave">
+                            <span class="drawer-switch-slider"></span>
+                        </label>
+                    </div>
+                    <div class="saving-option-row">
+                        <div class="saving-option-copy">
+                            <span class="saving-option-name">Cloud saving</span>
+                            <span class="saving-option-sub">Sends sessions to Google Sheets and Google Drive. Guests scan a QR code to open the Drive folder.</span>
+                        </div>
+                        <label class="drawer-switch" title="Send sessions to Google Sheets and Google Drive">
+                            <input type="checkbox" id="toggleCloudSaving" checked aria-label="Cloud saving">
+                            <span class="drawer-switch-slider"></span>
+                        </label>
+                    </div>
+                </div>
+
                 <div class="drawer-section">
                     <div class="drawer-section-head">
                         <div class="drawer-sync-head-left">
@@ -669,7 +695,7 @@
                     <div class="settings-group admin-only-block">
                         <div class="drawer-label-row">
                             <label class="settings-label" for="googleSheetsUrlInput" style="margin:0;">Sheets Webhook URL</label>
-                            <a id="linkOpenGoogleSheet" href="https://docs.google.com/spreadsheets/d/1vnvwA4cXxwS7fQusdmmNi3FCN7xNB75fSa9JF3ZtaBs/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer" class="drawer-inline-link">Open Sheet</a>
+                            <a id="linkOpenGoogleSheet" href="https://docs.google.com/spreadsheets/d/1O0X95luPya-EWw8qRN05LcjW4fq2HPBui_c0Lx3gQ9o/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer" class="drawer-inline-link">Open Sheet</a>
                         </div>
                         <input type="text" id="googleSheetsUrlInput" class="form-input" placeholder="https://script.google.com/macros/s/.../exec" value="">
                         <div id="sheetsUrlNoticeBox" class="drawer-notice-box" style="display:none;">
@@ -680,23 +706,23 @@
                     <div class="settings-group admin-only-block">
                         <div class="drawer-label-row">
                             <label class="settings-label" for="googleDriveUrlInput" style="margin:0;">Drive Folder URL</label>
-                            <a id="linkOpenGoogleDrive" href="https://drive.google.com/drive/folders/1RVezpDehiH95Be-shltRgJhUAZsuNcrk" target="_blank" rel="noopener noreferrer" class="drawer-inline-link drawer-inline-link-blue">Open Drive</a>
+                            <a id="linkOpenGoogleDrive" href="https://drive.google.com/drive/folders/1hj7zImiRqLTjNGvHfk5N4EL5bkhk4Yvv" target="_blank" rel="noopener noreferrer" class="drawer-inline-link drawer-inline-link-blue">Open Drive</a>
                         </div>
                         <input type="text" id="googleDriveUrlInput" class="form-input" placeholder="https://drive.google.com/drive/folders/..." value="">
                     </div>
 
-                    <div class="drawer-qr-chip">
+                    <div class="drawer-qr-chip cloud-save-only">
                         <div class="drawer-qr-thumb">
-                            <img src="/static/img/drive_qr.png" alt="Google Drive QR">
+                            <img id="drawerDriveQrImg" src="/static/img/drive_qr.png" alt="Google Drive QR">
                         </div>
                         <div class="drawer-qr-info">
                             <div class="drawer-qr-head">
                                 <span class="drawer-qr-title">Google Drive QR</span>
                                 <span class="edition-pill drawer-qr-pill">Active</span>
                             </div>
-                            <p class="drawer-qr-sub">drive.google.com/.../1RVezpDehiH</p>
+                            <p class="drawer-qr-sub" id="drawerDriveQrSub">drive.google.com/drive/folders/...</p>
                         </div>
-                        <a href="/static/img/drive_qr.png" target="_blank" class="btn btn-secondary btn-sm drawer-view-qr">View QR</a>
+                        <a id="drawerViewQrLink" href="/static/img/drive_qr.png" target="_blank" class="btn btn-secondary btn-sm drawer-view-qr">View QR</a>
                     </div>
                 </div>
 
@@ -770,7 +796,7 @@
                 </div>
 
                 <!-- Digital Smartphone Download Card -->
-                <div class="deck-card qr-download-card">
+                <div class="deck-card qr-download-card cloud-save-only" id="resultQrCard">
                     <div class="deck-card-header">
                         <span class="deck-card-title">Save to Phone</span>
                         <span class="deck-card-meta">Scan QR</span>
@@ -780,13 +806,33 @@
                             <img id="resultQrCodeImg" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>" alt="Scan QR Code" class="qr-img">
                         </div>
                         <div class="qr-instructions">
-                            <p>Scan to download the high-res strip on your phone.</p>
+                            <p>Scan to open the Google Drive folder with your strip, photos and clips.</p>
+                            <div class="qr-actions-row">
+                                <a id="btnOpenDriveFromResult" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm qr-action-btn">
+                                    <span>Open Drive</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="deck-card qr-download-card local-save-only" id="resultLocalCard">
+                    <div class="deck-card-header">
+                        <span class="deck-card-title">Local Copy &amp; Direct QR</span>
+                        <span class="deck-card-meta">Local</span>
+                    </div>
+                    <div class="qr-body">
+                        <div class="qr-code-frame" id="resultLocalQrContainer">
+                            <img id="resultLocalQrImg" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>" alt="Local Direct Download QR" class="qr-img">
+                        </div>
+                        <div class="qr-instructions">
+                            <p>Scan on local Wi-Fi to save the strip, or open local files.</p>
                             <div class="qr-actions-row">
                                 <a id="btnDownloadResult" href="" download="" class="btn btn-secondary btn-sm qr-action-btn">
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                                     <span>Download PNG</span>
                                 </a>
-                                <button id="btnOpenRawFolderResult" class="btn btn-secondary btn-sm qr-action-btn" title="Open RAW Clips &amp; Photos Folder in Windows File Explorer">
+                                <button id="btnOpenRawFolderResult" class="btn btn-secondary btn-sm qr-action-btn" title="Open RAW clips and photos">
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
                                     <span>RAW Folder</span>
                                 </button>
@@ -880,11 +926,11 @@
                 </div>
                 <div style="display:flex;align-items:center;gap:6px">
                     <span style="width:6px;height:6px;border-radius:50%;background:#10b981"></span>
-                    <span><strong>Google Sheets:</strong> Linked to spreadsheet (<a href="https://docs.google.com/spreadsheets/d/1vnvwA4cXxwS7fQusdmmNi3FCN7xNB75fSa9JF3ZtaBs/edit?gid=0#gid=0" target="_blank" style="color:var(--g);text-decoration:none">Open Sheet</a>)</span>
+                    <span><strong>Google Sheets:</strong> Linked to spreadsheet (<a href="https://docs.google.com/spreadsheets/d/1O0X95luPya-EWw8qRN05LcjW4fq2HPBui_c0Lx3gQ9o/edit?gid=0#gid=0" target="_blank" style="color:var(--g);text-decoration:none">Open Sheet</a>)</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:6px">
                     <span style="width:6px;height:6px;border-radius:50%;background:#3b82f6"></span>
-                    <span><strong>Google Drive:</strong> Linked to folder with QR code active (<a href="https://drive.google.com/drive/folders/1RVezpDehiH95Be-shltRgJhUAZsuNcrk" target="_blank" style="color:#60a5fa;text-decoration:none">Open Drive</a>)</span>
+                    <span><strong>Google Drive:</strong> Linked to folder with QR code active (<a href="https://drive.google.com/drive/folders/1hj7zImiRqLTjNGvHfk5N4EL5bkhk4Yvv" target="_blank" style="color:#60a5fa;text-decoration:none">Open Drive</a>)</span>
                 </div>
             </div>
             <div id="resetQueueNoticeBox" class="hidden" style="font-size:0.78rem;padding:8px 12px;border-radius:6px;border:1px solid transparent;line-height:1.4"></div>
@@ -930,36 +976,33 @@
 
 <!-- RAW Clips & Photos Viewer Modal -->
 <div id="rawViewerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rawModalHeading">
-    <div class="modal modal-lg" style="max-width:860px;max-height:92vh;display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--b2);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,0.6);">
-        <div class="modal-header" style="flex-shrink:0;display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--b1);">
-            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-                <div style="width:38px;height:38px;border-radius:10px;background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.3);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">📁</div>
-                <div style="min-width:0;">
-                    <h2 id="rawModalHeading" style="margin:0;font-size:1.15rem;display:flex;align-items:center;gap:8px;color:var(--t1);">
+    <div class="modal-card glass-card raw-modal-card animate-pop">
+        <div class="raw-modal-header">
+            <div class="raw-modal-title-group">
+                <span class="raw-modal-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                </span>
+                <div class="raw-modal-title-copy">
+                    <h2 id="rawModalHeading">
                         <span>RAW Clips &amp; Photos</span>
-                        <span id="rawModalQueueBadge" class="deck-card-badge" style="background:rgba(59,130,246,0.15);color:#60a5fa;border:1px solid rgba(59,130,246,0.3);font-size:11px;padding:2px 8px;border-radius:12px;font-weight:600;">Queue #--</span>
+                        <span id="rawModalQueueBadge" class="raw-modal-badge">Queue #--</span>
                     </h2>
-                    <div id="rawModalPath" style="font-size:0.75rem;color:var(--t3);margin-top:2px;font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px;" title="Target folder path">PSSC-CHRISTMAS-PHOTOBOOTH-EVENT</div>
+                    <div id="rawModalPath" class="raw-modal-path" title="Target folder path"></div>
                 </div>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-                <button id="btnRawModalOpenExplorer" class="btn btn-secondary btn-sm" style="display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:6px 12px;border-color:rgba(59,130,246,0.4);color:#60a5fa;font-weight:600;" title="Open this folder on your computer in Windows File Explorer">
-                    <span>🗁</span> Open File Explorer
+            <div class="raw-modal-actions">
+                <button id="btnRawModalOpenExplorer" type="button" class="btn btn-secondary btn-sm" title="Open this folder in Windows File Explorer">Open File Explorer</button>
+                <button class="modal-close" id="btnCloseRawModal" type="button" title="Close" aria-label="Close">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
-                <button class="modal-close" id="btnCloseRawModal" title="Close" style="background:none;border:none;color:var(--t3);cursor:pointer;font-size:18px;padding:4px 8px;">✕</button>
             </div>
         </div>
-
-        <div class="modal-body custom-scroll" id="rawModalContent" style="flex:1;overflow-y:auto;padding:18px 20px;display:flex;flex-direction:column;gap:18px;">
-            <div style="text-align:center;padding:30px;color:var(--t3);">Loading raw files...</div>
+        <div class="raw-modal-body" id="rawModalContent">
+            <div class="raw-empty">Loading raw files...</div>
         </div>
-
-        <div class="modal-footer" style="flex-shrink:0;padding:12px 20px;border-top:1px solid var(--b1);display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,0.15);">
-            <div style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--t3);">
-                <span>💾 Auto-saved to:</span>
-                <code style="background:var(--bg3);padding:2px 6px;border-radius:4px;color:#93c5fd;">PSSC-CHRISTMAS-PHOTOBOOTH-EVENT</code>
-            </div>
-            <button id="btnCloseRawModalBtn" class="btn btn-ghost btn-sm" style="padding:6px 16px;">Close</button>
+        <div class="raw-modal-footer">
+            <span class="raw-modal-saved">Saved to <code id="rawModalSavedTo">PSSC-CHRISTMAS-PHOTOBOOTH-EVENT</code></span>
+            <button id="btnCloseRawModalBtn" type="button" class="btn btn-secondary btn-sm">Close</button>
         </div>
     </div>
 </div>

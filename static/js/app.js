@@ -111,6 +111,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const resultQrCodeImg = document.getElementById('resultQrCodeImg');
     const btnFinishAndNewSession = document.getElementById('btnFinishAndNewSession');
     let currentPrintCopies = 1;
+    let autosaveEnabled = true;
+    let cloudEnabled = true;
+    let driveLink = '';
 
     // --- TAB SWITCHING ---
     document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -124,7 +127,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (tabId === 'tab-gallery') {
                 loadGallery();
-                if (typeof syncFromGoogleSheets === 'function') syncFromGoogleSheets(true);
+                if (cloudEnabled && typeof syncFromGoogleSheets === 'function') syncFromGoogleSheets(true);
             }
             if (tabId === 'tab-studio') {
                 if (!templates || templates.length === 0) {
@@ -2159,7 +2162,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const cfgRes = await fetch('/api/config', { headers: getAdminHeaders() });
             const cfgData = await cfgRes.json();
-            if (!cfgData.sheets_configured && (!cfgData.google_sheets_url || cfgData.google_sheets_url.trim() === '')) {
+            if (cfgData.cloud_enabled !== false && !cfgData.sheets_configured && (!cfgData.google_sheets_url || cfgData.google_sheets_url.trim() === '')) {
                 alert("Cloud sync is not configured yet. Please contact the PSSC Lead Admin.");
                 return;
             }
@@ -2189,7 +2192,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 await initMicrophoneStream(micSelect.value);
             } catch (_) {}
         }
-        startLiveSessionRecording();
+        if (autosaveEnabled || cloudEnabled) startLiveSessionRecording();
         resetStripSlotThumbnails();
         const totalShots = 3;
         const delaySeconds = parseInt(countdownSelect ? countdownSelect.value : 3, 10);
@@ -2309,7 +2312,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Asynchronously save raw video recording into RAW CLIPS AND PICTURES folder and Google Drive
                 videoBlobPromise.then(vBlob => {
-                    if (vBlob && vBlob.size > 0) {
+                    if ((autosaveEnabled || cloudEnabled) && vBlob && vBlob.size > 0) {
                         const vData = new FormData();
                         vData.append('video', vBlob, `queue_${queueNum}_live.webm`);
                         vData.append('queue_number', queueNum);
@@ -2647,6 +2650,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentResultGiven = 'Not Given';
     let currentResultCode = '';
     let currentResultQueueNumber = '';
+    let currentResultOutputUrl = '';
 
     function updateResultTrackerUI() {
         const modalQueueBadge = document.getElementById('modalQueueBadge');
@@ -2700,10 +2704,39 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnModalGiven) btnModalGiven.addEventListener('click', () => updateCurrentSessionStatus(undefined, 'Given'));
     if (btnModalNotGiven) btnModalNotGiven.addEventListener('click', () => updateCurrentSessionStatus(undefined, 'Not Given'));
 
+    async function fetchQrDataUrl(text) {
+        try {
+            const r = await fetch(`/api/qrcode?data=${encodeURIComponent(text)}`);
+            const d = await r.json();
+            if (d.success && d.qr_data_url) return d.qr_data_url;
+        } catch (_) {}
+        return '';
+    }
+
+    async function refreshResultDriveQr() {
+        const link = driveLink;
+        const openLink = document.getElementById('btnOpenDriveFromResult');
+        if (openLink) openLink.href = link || '#';
+        if (!resultQrCodeImg || !cloudEnabled || !link) return;
+        const src = await fetchQrDataUrl(link);
+        if (src) resultQrCodeImg.src = src;
+    }
+
+    async function refreshResultLocalQr() {
+        const localQrImg = document.getElementById('resultLocalQrImg');
+        if (!localQrImg || !autosaveEnabled || !currentResultOutputUrl) return;
+        const fullDownloadUrl = currentResultOutputUrl.startsWith('http')
+            ? currentResultOutputUrl
+            : (window.location.origin + currentResultOutputUrl);
+        const src = await fetchQrDataUrl(fullDownloadUrl);
+        if (src) localQrImg.src = src;
+    }
+
     function showResultModal(outputUrl, code = '', filename = '', sessionId = null, paidStatus = 'Paid', givenStatus = 'Not Given') {
         if (!filename && outputUrl) {
             filename = outputUrl.split('/').pop();
         }
+        currentResultOutputUrl = outputUrl || '';
         resultImage.src = outputUrl;
         btnDownloadResult.href = outputUrl;
         if (filename) {
@@ -2726,27 +2759,16 @@ document.addEventListener('DOMContentLoaded', () => {
         currentResultQueueNumber = code ? String(code).replace(/[^0-9]/g, '') : '';
         updateResultTrackerUI();
 
-        // Fetch dynamic QR code linking to direct download
-        const fullDownloadUrl = window.location.origin + outputUrl;
-        if (resultQrCodeImg) {
-            fetch(`/api/qrcode?data=${encodeURIComponent(fullDownloadUrl)}`)
-                .then(r => r.json())
-                .then(qrData => {
-                    if (qrData.success && qrData.qr_data_url) {
-                        resultQrCodeImg.src = qrData.qr_data_url;
-                    }
-                })
-                .catch(() => {
-                    resultQrCodeImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(fullDownloadUrl)}`;
-                });
-        }
+        refreshResultDriveQr();
+        refreshResultLocalQr();
 
-        const driveUrl = (googleDriveUrlInput && googleDriveUrlInput.value.trim()) || '';
         broadcastSync('SESSION_COMPLETE', {
             outputUrl,
             filename,
             queueDisplay: queueLabel,
-            googleDriveUrl: driveUrl
+            googleDriveUrl: driveLink,
+            autosaveEnabled,
+            cloudEnabled
         });
 
         resultModal.classList.remove('hidden');
@@ -2811,112 +2833,97 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
     window.openRawViewerModal = async function(queueNumber) {
+        if (!autosaveEnabled) {
+            showAppToast('Local autosave is turned off in Settings.', 'error');
+            return;
+        }
         const qNum = parseInt(String(queueNumber).replace(/[^0-9]/g, ''), 10) || 1;
         currentRawViewerQueueNumber = qNum;
 
         if (rawModalQueueBadge) rawModalQueueBadge.textContent = `Queue #${qNum}`;
         if (rawModalContent) {
-            rawModalContent.innerHTML = `<div style="text-align:center;padding:40px;color:var(--t3);"><div class="spinner" style="margin:0 auto 12px auto;width:24px;height:24px;border:3px solid var(--b2);border-top-color:#3b82f6;border-radius:50%;animation:spin 0.8s linear infinite;"></div><div>Loading raw clips and photos...</div></div>`;
+            rawModalContent.innerHTML = '<div class="raw-empty">Loading raw clips and photos...</div>';
         }
         if (rawViewerModal) rawViewerModal.classList.remove('hidden');
-
-        // Automatically trigger launching File Explorer on the Windows desktop
-        window.triggerExplorerFolderOpen(qNum);
 
         try {
             const resp = await fetch(`/api/raw-files/${qNum}`);
             const data = await resp.json();
+            if (!resp.ok || data.success === false) {
+                throw new Error(data.error || 'Could not load files');
+            }
             if (rawModalPath && data.folder_path) {
                 rawModalPath.textContent = data.folder_path;
                 rawModalPath.title = data.folder_path;
             }
+            const savedTo = document.getElementById('rawModalSavedTo');
+            if (savedTo && data.folder_path) savedTo.textContent = data.folder_path;
 
             if (!data.files || data.files.length === 0) {
                 rawModalContent.innerHTML = `
-                    <div style="text-align:center;padding:50px 20px;background:var(--bg3);border-radius:12px;border:1px dashed var(--b2);">
-                        <div style="font-size:36px;margin-bottom:12px;">📂</div>
-                        <h3 style="margin:0 0 6px 0;color:var(--t1);">No RAW files found for Queue #${qNum}</h3>
-                        <p style="margin:0 0 16px 0;font-size:0.85rem;color:var(--t3);">Session clips and camera shots will be saved here automatically when a photobooth session completes.</p>
-                        <button class="btn btn-secondary btn-sm" onclick="window.triggerExplorerFolderOpen(${qNum})" style="display:inline-flex;align-items:center;gap:6px;">
-                            <span>🗁</span> Open Main RAW Directory
-                        </button>
-                    </div>
-                `;
+                    <div class="raw-empty">
+                        <strong style="display:block;color:var(--t1);margin-bottom:6px;">No RAW files found for Queue #${qNum}</strong>
+                        Clips and camera shots are saved here automatically when a session completes.
+                    </div>`;
                 return;
             }
 
             const videoFiles = data.files.filter(f => f.type === 'video');
             const imageFiles = data.files.filter(f => f.type === 'image');
-
             let html = '';
 
-            // Video Section
             if (videoFiles.length > 0) {
                 const mainVid = videoFiles.find(v => v.name.endsWith('.mp4')) || videoFiles[0];
                 html += `
-                    <div style="background:var(--bg3);border:1px solid var(--b2);border-radius:12px;padding:16px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
-                            <div style="display:flex;align-items:center;gap:10px;">
-                                <div style="width:34px;height:34px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);display:flex;align-items:center;justify-content:center;font-size:18px;">🎬</div>
-                                <div>
-                                    <div style="font-size:0.95rem;font-weight:700;color:var(--t1);">Live Session Video Recording</div>
-                                    <div style="font-size:0.75rem;color:var(--t3);">${mainVid.name} • <span style="color:#60a5fa;font-weight:600;">${mainVid.size}</span></div>
-                                </div>
+                    <section class="raw-section">
+                        <div class="raw-section-head">
+                            <div>
+                                <div class="raw-section-title">Live session recording</div>
+                                <div class="raw-section-sub">${escapeHtml(mainVid.name)} &middot; ${escapeHtml(mainVid.size)}</div>
                             </div>
-                            <div style="display:flex;align-items:center;gap:8px;">
-                                <a href="${mainVid.url}" download="${mainVid.name}" class="btn btn-primary btn-sm" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:6px 14px;background:#2563eb;color:#fff;border-radius:8px;text-decoration:none;">
-                                    <span>⬇️</span> Download Video (${mainVid.size})
-                                </a>
-                            </div>
+                            <a href="${escapeHtml(mainVid.url)}" download="${escapeHtml(mainVid.name)}" class="btn btn-secondary btn-sm">Download video</a>
                         </div>
-                        <div style="position:relative;border-radius:8px;overflow:hidden;background:#000;box-shadow:0 8px 24px rgba(0,0,0,0.5);">
-                            <video src="${mainVid.url}" controls style="width:100%;max-height:360px;display:block;" playsinline preload="metadata"></video>
-                        </div>
-                    </div>
-                `;
+                        <video class="raw-video" src="${escapeHtml(mainVid.url)}" controls playsinline preload="metadata"></video>
+                    </section>`;
             }
 
-            // RAW Photos Section
             if (imageFiles.length > 0) {
                 html += `
-                    <div style="background:var(--bg3);border:1px solid var(--b2);border-radius:12px;padding:16px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-                            <div style="display:flex;align-items:center;gap:10px;">
-                                <div style="width:34px;height:34px;border-radius:8px;background:rgba(34,197,94,0.15);border:1px solid rgba(34,197,94,0.3);display:flex;align-items:center;justify-content:center;font-size:18px;">📸</div>
-                                <div>
-                                    <div style="font-size:0.95rem;font-weight:700;color:var(--t1);">High-Resolution RAW Photos (${imageFiles.length})</div>
-                                    <div style="font-size:0.75rem;color:var(--t3);">Original camera captures &amp; final print strip output</div>
-                                </div>
+                    <section class="raw-section">
+                        <div class="raw-section-head">
+                            <div>
+                                <div class="raw-section-title">Photos (${imageFiles.length})</div>
+                                <div class="raw-section-sub">Original camera captures and the final strip</div>
                             </div>
                         </div>
-                        <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(210px, 1fr));gap:14px;">
+                        <div class="raw-photo-grid">
                             ${imageFiles.map(img => `
-                                <div style="background:var(--bg2);border:1px solid var(--b1);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 4px 12px rgba(0,0,0,0.2);">
-                                    <div style="height:160px;background:#0b0f19;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
-                                        <img src="${img.url}" alt="${img.name}" style="width:100%;height:100%;object-fit:cover;cursor:pointer;transition:transform 0.2s;" onmouseover="this.style.transform='scale(1.04)'" onmouseout="this.style.transform='scale(1)'" onclick="window.open('${img.url}', '_blank')">
-                                    </div>
-                                    <div style="padding:10px 12px;display:flex;flex-direction:column;gap:8px;flex:1;justify-content:space-between;">
+                                <div class="raw-photo-card">
+                                    <div class="raw-photo-thumb"><img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.name)}" loading="lazy" data-full="${escapeHtml(img.url)}"></div>
+                                    <div class="raw-photo-meta">
                                         <div>
-                                            <div style="font-size:0.8rem;font-weight:600;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${img.name}">${img.name}</div>
-                                            <div style="font-size:0.72rem;color:var(--t3);">${img.size}</div>
+                                            <div class="raw-photo-name" title="${escapeHtml(img.name)}">${escapeHtml(img.name)}</div>
+                                            <div class="raw-photo-size">${escapeHtml(img.size)}</div>
                                         </div>
-                                        <a href="${img.url}" download="${img.name}" class="btn btn-secondary btn-sm" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:11px;padding:6px 10px;width:100%;border-radius:6px;text-decoration:none;">
-                                            <span>⬇️</span> Download Photo
-                                        </a>
+                                        <a href="${escapeHtml(img.url)}" download="${escapeHtml(img.name)}" class="btn btn-secondary btn-sm" style="width:100%;">Download</a>
                                     </div>
-                                </div>
-                            `).join('')}
+                                </div>`).join('')}
                         </div>
-                    </div>
-                `;
+                    </section>`;
             }
 
             rawModalContent.innerHTML = html;
-
+            rawModalContent.querySelectorAll('.raw-photo-thumb img').forEach(imgEl => {
+                imgEl.addEventListener('click', () => window.open(imgEl.dataset.full, '_blank'));
+            });
         } catch (err) {
             console.error("Error loading raw files:", err);
-            rawModalContent.innerHTML = `<div style="text-align:center;padding:30px;color:#ef4444;">Error loading files: ${err.message}</div>`;
+            rawModalContent.innerHTML = `<div class="raw-empty" style="color:var(--red,#ef4444);">Error loading files: ${escapeHtml(err.message)}</div>`;
         }
     };
 
@@ -3371,14 +3378,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     </button>
                 </div>
                 <div class="gallery-card-actions">
-                    <a href="${s.output_url}" download="${dlFilename}" class="btn-download-sess" title="Download high-res PNG">
+                    <a href="${s.output_url}" download="${dlFilename}" class="btn-download-sess local-save-only" title="Download high-res PNG">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                         <span>Download</span>
                     </a>
-                    <button type="button" class="gallery-icon-action badge-raw-link" data-queue="${qNum}" title="Open RAW Clips &amp; Photos">
+                    <button type="button" class="gallery-icon-action badge-raw-link local-save-only" data-queue="${qNum}" title="Open RAW Clips &amp; Photos">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
                     </button>
-                    ${s.drive_url && s.drive_url !== '-' ? `<a href="${s.drive_url}" target="_blank" rel="noopener noreferrer" class="gallery-icon-action badge-drive-link" title="Open in Google Drive"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>` : ''}
+                    ${s.drive_url && s.drive_url !== '-' ? `<a href="${s.drive_url}" target="_blank" rel="noopener noreferrer" class="gallery-icon-action badge-drive-link cloud-save-only" title="Open in Google Drive"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>` : ''}
                     <button type="button" class="gallery-icon-action btn-del-sess" data-id="${s.id}" title="Delete session">
                         ${SVG_ICONS.trash}
                     </button>
@@ -4832,6 +4839,65 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    const toggleLocalAutosave = document.getElementById('toggleLocalAutosave');
+    const toggleCloudSaving = document.getElementById('toggleCloudSaving');
+    const drawerDriveQrImg = document.getElementById('drawerDriveQrImg');
+    const drawerDriveQrSub = document.getElementById('drawerDriveQrSub');
+    const drawerViewQrLink = document.getElementById('drawerViewQrLink');
+
+    async function applySavingState() {
+        document.body.classList.toggle('autosave-off', !autosaveEnabled);
+        document.body.classList.toggle('cloud-off', !cloudEnabled);
+        if (toggleLocalAutosave) toggleLocalAutosave.checked = autosaveEnabled;
+        if (toggleCloudSaving) toggleCloudSaving.checked = cloudEnabled;
+        if (linkOpenGoogleDrive && driveLink) linkOpenGoogleDrive.href = driveLink;
+        if (drawerDriveQrSub) drawerDriveQrSub.textContent = driveLink ? driveLink.replace(/^https?:\/\//, '') : 'No Drive folder set';
+        if (driveLink && drawerDriveQrImg && cloudEnabled) {
+            const src = await fetchQrDataUrl(driveLink);
+            if (src) {
+                drawerDriveQrImg.src = src;
+                if (drawerViewQrLink) drawerViewQrLink.href = src;
+            }
+        }
+        refreshResultDriveQr();
+        refreshResultLocalQr();
+        broadcastSync('SAVING_CONFIG_CHANGE', {
+            autosaveEnabled,
+            cloudEnabled,
+            googleDriveUrl: driveLink
+        });
+        if (!autosaveEnabled && rawViewerModal) rawViewerModal.classList.add('hidden');
+    }
+
+    async function saveSavingOptions(patch) {
+        try {
+            await fetch('/api/config', {
+                method: 'POST',
+                headers: getAdminHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify(patch)
+            });
+        } catch (err) {
+            console.warn('Could not save saving options:', err);
+        }
+    }
+
+    if (toggleLocalAutosave) {
+        toggleLocalAutosave.addEventListener('change', () => {
+            autosaveEnabled = toggleLocalAutosave.checked;
+            applySavingState();
+            saveSavingOptions({ autosave_enabled: autosaveEnabled });
+            showAppToast(autosaveEnabled ? 'Local autosave is ON' : 'Local autosave is OFF', 'info');
+        });
+    }
+    if (toggleCloudSaving) {
+        toggleCloudSaving.addEventListener('change', () => {
+            cloudEnabled = toggleCloudSaving.checked;
+            applySavingState();
+            saveSavingOptions({ cloud_enabled: cloudEnabled });
+            showAppToast(cloudEnabled ? 'Cloud saving is ON' : 'Cloud saving is OFF', 'info');
+        });
+    }
+
     async function loadSystemConfig() {
         try {
             const res = await fetch('/api/config', { headers: getAdminHeaders() });
@@ -4840,6 +4906,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (googleSheetsUrlInput) googleSheetsUrlInput.value = data.google_sheets_url || '';
                 if (googleDriveUrlInput) googleDriveUrlInput.value = data.google_drive_url || '';
                 if (topbarQueueText) topbarQueueText.textContent = data.queue_display || 'Queue #1';
+                autosaveEnabled = data.autosave_enabled !== false;
+                cloudEnabled = data.cloud_enabled !== false;
+                driveLink = data.drive_link || data.google_drive_url || '';
+                applySavingState();
                 if (linkOpenGoogleSheet && data.google_sheets_url && data.google_sheets_url.includes('docs.google.com/spreadsheets')) {
                     linkOpenGoogleSheet.href = data.google_sheets_url;
                 }
@@ -4895,7 +4965,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (linkOpenGoogleSheet && sheetsUrl && sheetsUrl.includes('docs.google.com/spreadsheets')) {
             linkOpenGoogleSheet.href = sheetsUrl;
         }
-        if (linkOpenGoogleDrive && driveUrl) linkOpenGoogleDrive.href = driveUrl;
+        if (linkOpenGoogleDrive && driveUrl) {
+            linkOpenGoogleDrive.href = driveUrl;
+            driveLink = driveUrl;
+            applySavingState();
+        }
         checkSheetsUrlFormat();
 
         if (cloudAutoSaveHint) {
