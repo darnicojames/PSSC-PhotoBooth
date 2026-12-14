@@ -144,6 +144,14 @@
                     document.getElementById('btnToggleSidebar')?.click();
                 }
             }
+        },
+        {
+            centered: true,
+            title: 'Did ya get it?',
+            text: "If you did, click the Okay button. If you don't get it, click the Replay button to learn about the PhotoBooth again.",
+            prepare() {
+                resetToBooth(true);
+            }
         }
     ];
 
@@ -158,7 +166,9 @@
     let stepBadge = null;
     let stepTitle = null;
     let stepText = null;
+    let btnSkip = null;
     let btnPrev = null;
+    let btnReplay = null;
     let btnNext = null;
 
     let currentIdx = 0;
@@ -211,6 +221,7 @@
                     <button type="button" class="btn btn-secondary btn-sm tour-skip-btn" id="btnTourSkip">Skip</button>
                     <div class="tour-nav-group">
                         <button type="button" class="btn btn-secondary btn-sm" id="btnTourBack">Back</button>
+                        <button type="button" class="btn btn-secondary btn-sm tour-replay-btn hidden" id="btnTourReplay">Replay</button>
                         <button type="button" class="btn studio-import-btn tour-next-btn" id="btnTourNext">Next</button>
                     </div>
                 </div>
@@ -229,12 +240,15 @@
         stepBadge = overlay.querySelector('#tourStepBadge');
         stepTitle = overlay.querySelector('#tourStepTitle');
         stepText = overlay.querySelector('#tourStepText');
+        btnSkip = overlay.querySelector('#btnTourSkip');
         btnPrev = overlay.querySelector('#btnTourBack');
+        btnReplay = overlay.querySelector('#btnTourReplay');
         btnNext = overlay.querySelector('#btnTourNext');
 
         overlay.querySelector('#btnTourClose').addEventListener('click', stopTour);
-        overlay.querySelector('#btnTourSkip').addEventListener('click', stopTour);
+        btnSkip.addEventListener('click', stopTour);
         btnPrev.addEventListener('click', () => goToStep(currentIdx - 1));
+        btnReplay.addEventListener('click', () => goToStep(0));
         btnNext.addEventListener('click', () => {
             if (currentIdx >= STEPS.length - 1) {
                 stopTour();
@@ -366,6 +380,18 @@
     function positionCurrentStep() {
         if (!isActive) return;
         const step = STEPS[currentIdx];
+
+        if (step.centered) {
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const popW = Math.min(360, vw - 24);
+            popover.style.width = `${popW}px`;
+            const popH = popover.offsetHeight || 200;
+            popover.style.left = `${Math.round((vw - popW) / 2)}px`;
+            popover.style.top = `${Math.round((vh - popH) / 2)}px`;
+            return;
+        }
+
         const target = document.querySelector(step.selector);
         if (!target) return;
 
@@ -393,12 +419,15 @@
             step.prepare();
         }
 
+        overlay.classList.toggle('is-centered-step', Boolean(step.centered));
         stepBadge.textContent = `Step ${currentIdx + 1} of ${STEPS.length}`;
         stepTitle.textContent = step.title;
         stepText.textContent = step.text;
         progressFill.style.width = `${Math.round(((currentIdx + 1) / STEPS.length) * 100)}%`;
         btnPrev.disabled = currentIdx === 0;
-        btnNext.textContent = currentIdx === STEPS.length - 1 ? 'Finish' : 'Next';
+        btnSkip.classList.toggle('hidden', Boolean(step.centered));
+        btnReplay.classList.toggle('hidden', !step.centered);
+        btnNext.textContent = step.centered ? 'Okay' : (currentIdx === STEPS.length - 1 ? 'Finish' : 'Next');
 
         requestAnimationFrame(() => {
             positionCurrentStep();

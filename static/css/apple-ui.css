@@ -3536,3 +3536,14 @@ body.staff-locked #topbarQueueChip {
 .tour-overlay .tour-popover {
     transition: left 320ms var(--apple-spring), top 320ms var(--apple-spring), width 320ms var(--apple-spring), height 320ms var(--apple-spring) !important;
 }
+
+.tour-overlay.is-centered-step .tour-backdrop-click {
+    background: rgba(4, 10, 7, 0.72);
+}
+
+.tour-overlay.is-centered-step .tour-spotlight,
+.tour-overlay.is-centered-step .tour-beacon,
+.tour-overlay.is-centered-step .tour-arrow-svg {
+    opacity: 0;
+    visibility: hidden;
+}
