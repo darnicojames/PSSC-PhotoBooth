@@ -409,7 +409,8 @@ document.addEventListener('DOMContentLoaded', () => {
             { file: 'xmas_photo3_3.mp3', title: "One Last One: Bring the Holiday Drama!" }
         ],
         'countdown': [
-            { file: 'countdown.mp3', title: "3, 2, 1..." }
+            { file: 'xmas_countdown_1.mp3', title: "3, 2, 1... Merry Christmas!" },
+            { file: 'xmas_countdown_2.mp3', title: "Say Christmas!" }
         ],
         'complete': [
             { file: 'xmas_complete_1.mp3', title: "Sensational! Your Keepsake Is Ready!" },
@@ -2407,8 +2408,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (count > 3) playBeepSound(880, 0.1);
 
             // Fire the countdown voice guide when the overlay shows "3".
-            // countdown.mp3 is an exact 3.0s "Three, Two, One", so the spoken
-            // numbers land on the same ticks for every delay length (3/5/10/15s).
+            // The xmas_countdown clips are ~2.8-3.1s ("Three, Two, One..."),
+            // so the spoken numbers land on the same ticks for every delay length (3/5/10/15s).
             let countdownVoiceFired = false;
             function maybeFireCountdownVoice(currentCount) {
                 if (countdownVoiceFired) return;
